@@ -143,6 +143,8 @@ if (writers)
     {
         db.Database.Migrate();
         OutageApology.GrantOnce(db, builder.Configuration, app.Logger);
+        // Abonnés « préviens-moi du retour » de la maintenance : notifiés une fois le serveur prêt.
+        app.Lifetime.ApplicationStarted.Register(() => _ = WakeNotify.SendAllAsync(app.Services));
     }
     else db.Database.EnsureCreated();
 }
@@ -153,7 +155,12 @@ app.UseForwardedHeaders();
 var reliquesUrl = ReliquesSite.Url(builder.Configuration);
 if (movedTo is null && reliquesUrl is not null) app.UseReliquesSite(reliquesUrl);
 if (movedTo is not null) app.UseMovedHosting(movedTo, reliquesUrl);
-else if (maintenance) app.UseMaintenance(reliquesUrl);
+else if (maintenance)
+{
+    // Sur le site des reliques, la PWA peut s'abonner pour être prévenue du retour (clé VAPID dans le 503).
+    if (reliquesUrl is not null) app.UseWakeSubscribe();
+    app.UseMaintenance(reliquesUrl, reliquesUrl is null ? null : builder.Configuration["Capsules:Vapid:PublicKey"]);
+}
 
 // En-têtes de sécurité ; CSP stricte sur la page des reliques (aucun script en ligne, ressources limitées).
 app.Use(async (ctx, next) =>

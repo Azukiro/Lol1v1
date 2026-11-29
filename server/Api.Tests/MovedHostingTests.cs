@@ -210,3 +210,46 @@ public sealed class ReliquesSiteTests : IClassFixture<ApiFactory>
         Assert.Contains($"href=\"{Reliques}/\"", await http.GetStringAsync("/reliques/"));
     }
 }
+
+/// <summary>« Préviens-moi du retour » pendant la maintenance, sur le site des reliques.</summary>
+public sealed class WakeSubscribeTests : IClassFixture<ApiFactory>
+{
+    private readonly WebApplicationFactory<Program> _site;
+
+    public WakeSubscribeTests(ApiFactory factory) =>
+        _site = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Hosting:Maintenance", "true");
+            b.UseSetting("Hosting:ReliquesUrl", "https://reliques.example.test");
+            b.UseSetting("Capsules:Vapid:PublicKey", "BPublicKeyForTests");
+        });
+
+    private HttpClient Client() => _site.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://reliques.example.test") });
+
+    [Fact]
+    public async Task Maintenance_body_gives_the_push_key()
+    {
+        var body = await (await Client().GetAsync("/api/v1/version")).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("BPublicKeyForTests", (string?)body!["pushKey"]);
+    }
+
+    [Theory]
+    [InlineData("https://evil.example.com/push/x")]
+    [InlineData("http://fcm.googleapis.com/fcm/send/x")]
+    public async Task Rejects_foreign_or_insecure_endpoints(string endpoint)
+    {
+        var res = await Client().PostAsJsonAsync(WakeNotify.SubscribePath, new { endpoint, p256dh = "k", auth = "a" });
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Valid_subscription_reaches_the_database_step()
+    {
+        // Base InMemory : le SQL brut échoue, le serveur répond 503 proprement (et non le 503 générique de maintenance).
+        var res = await Client().PostAsJsonAsync(WakeNotify.SubscribePath,
+            new { endpoint = "https://fcm.googleapis.com/fcm/send/abc", p256dh = "key", auth = "auth" });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        var body = await res.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Null(body!["maintenance"]);
+    }
+}

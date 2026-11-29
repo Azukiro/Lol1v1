@@ -2440,3 +2440,5 @@ button.tb-p { transition: transform .12s; } button.tb-p:active { transform: scal
 .notice-url { display: block; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--gold-2); font-family: var(--display); font-weight: 800; font-size: 20px; word-break: break-all; text-decoration: none; }
 .notice-go { justify-content: center; text-decoration: none; }
 .notice-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.notice-push { display: grid; gap: 8px; }
+.notice-ok { margin: 0; color: var(--green); font-weight: 600; }

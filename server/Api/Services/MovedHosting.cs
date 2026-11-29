@@ -41,8 +41,13 @@ public static class MovedHosting
     /// Maintenance : la PWA des reliques reste servie (installable dès maintenant, avis de maintenance par-dessus,
     /// rechargée toute seule à la fin) ; les autres pages affichent la page de maintenance.
     /// </summary>
-    public static IApplicationBuilder UseMaintenance(this IApplicationBuilder app, string? reliquesUrl = null) =>
-        app.UseNotice(new { error = MaintenanceMessage, maintenance = true, reliquesUrl = reliquesUrl is null ? null : reliquesUrl + "/" },
+    public static IApplicationBuilder UseMaintenance(this IApplicationBuilder app, string? reliquesUrl = null, string? pushKey = null) =>
+        app.UseNotice(new
+            {
+                error = MaintenanceMessage, maintenance = true,
+                reliquesUrl = reliquesUrl is null ? null : reliquesUrl + "/",
+                pushKey = string.IsNullOrEmpty(pushKey) ? null : pushKey,
+            },
             _ => MaintenancePage(), serveReliquesApp: true);
 
     private static IApplicationBuilder UseNotice(this IApplicationBuilder app, object apiBody, Func<bool, string> page, bool serveReliquesApp) =>
@@ -90,8 +95,9 @@ public static class MovedHosting
         var shown = WebUtility.HtmlEncode(new Uri(url).Host);
         var reliquesHost = WebUtility.HtmlEncode(new Uri(reliquesUrl).Host);
         var steps = reliques
-            ? "<li>Ouvre la nouvelle adresse et reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>"
-              + "<li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime l'ancienne.</li>"
+            ? "<li>Ouvre la nouvelle adresse et <b>installe la nouvelle app</b> sur ton écran d'accueil.</li>"
+              + "<li><b>Supprime cette ancienne app</b> de ton écran d'accueil : elle ne fonctionnera plus.</li>"
+              + "<li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>"
             : "<li>Le launcher se met à jour tout seul : redémarre-le s'il affiche une erreur.</li>"
               + $"<li>Les reliques ont leur propre site : <a href=\"{WebUtility.HtmlEncode(reliquesUrl)}\">{reliquesHost}</a>. Reconnecte-toi avec le même compte.</li>";
         return Shell(reliques ? "Reliques change d'adresse" : "Duelyst change d'adresse", $"""

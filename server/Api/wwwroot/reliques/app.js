@@ -137,11 +137,12 @@ function showNotice(n) {
     let host = link;
     try { host = new URL(link).host; } catch { /* URL telle quelle */ }
     el.innerHTML = `<div class="notice-card"><span class="kicker">Reliques</span><h1>Reliques change d'adresse</h1>
-      <p class="muted">La nouvelle adresse :</p>
-      <a class="notice-url" href="${esc(link)}">${esc(host)}</a>
-      <a class="btn primary notice-go" href="${esc(link)}">Aller sur la nouvelle adresse</a>
-      <ol class="muted"><li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>
-      <li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime celle-ci.</li></ol></div>`;
+      <p class="muted">Cette app ne fonctionnera plus. La nouvelle est ici :</p>
+      <a class="notice-url" href="${esc(link)}" target="_blank" rel="noopener">${esc(host)}</a>
+      <a class="btn primary notice-go" href="${esc(link)}" target="_blank" rel="noopener">Installer la nouvelle app</a>
+      <ol class="muted"><li>Ouvre la nouvelle adresse et <b>installe la nouvelle app</b> sur ton écran d'accueil.</li>
+      <li><b>Supprime cette ancienne app</b> de ton écran d'accueil (appui long sur l'icône, puis Supprimer).</li>
+      <li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li></ol></div>`;
   } else {
     // Sur la nouvelle adresse, la PWA est déjà installable pendant la maintenance ; ailleurs (ancien serveur), non.
     let here = false;
@@ -153,7 +154,9 @@ function showNotice(n) {
       <p class="muted">On déménage Reliques sur un nouveau serveur. Tes données (compte, collection, essence, rang) sont copiées à l'identique.</p>
       <p class="notice-wait"><span class="wake-dot"></span>L'app revient toute seule dès que la migration est terminée.</p>
       ${here && !standalone ? `<button class="btn primary notice-go" type="button" id="notice-install">Installer l'app dès maintenant</button>
-      <p class="muted notice-steps" hidden>${steps}</p>` : ''}</div>`;
+      <p class="muted notice-steps" hidden>${steps}</p>` : ''}
+      ${here ? '<div class="notice-push" id="notice-push" hidden></div>' : ''}</div>`;
+    if (here) wakePush(el, n.pushKey);
     el.querySelector('#notice-install')?.addEventListener('click', async () => {
       if (installEvent) { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; return; }
       el.querySelector('.notice-steps').hidden = false;
@@ -171,6 +174,44 @@ function showNotice(n) {
     setTimeout(poll, 30_000);
   }
   document.body.appendChild(el);
+}
+
+/**
+ * Pendant la maintenance (nouvelle adresse) : demande tout de suite les notifications et abonne le navigateur, pour
+ * recevoir « Reliques est de retour » à la fin de la migration. Si le navigateur exige un geste, un bouton prend le relais.
+ */
+async function wakePush(el, key) {
+  const box = el.querySelector('#notice-push');
+  if (!box || !key) return;
+  const show = (html) => { box.innerHTML = html; box.hidden = false; };
+  if (!pushSupported) {
+    if (isIOS && !standalone) show("<p class='muted'>Installe l'app sur ton écran d'accueil pour être prévenu de son retour.</p>");
+    return;
+  }
+  const subscribe = async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+    const j = sub.toJSON();
+    const res = await fetch(`${API}/maintenance/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) });
+    if (!res.ok) throw new Error(`Erreur ${res.status}`);
+    show('<p class="notice-ok">✓ On te prévient par notification dès que Reliques est de retour.</p>');
+  };
+  const ask = async () => {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') { await subscribe(); return true; }
+      if (perm === 'denied') { show('<p class="muted">Notifications refusées : reviens sur cette page plus tard, elle se rouvre toute seule à la fin.</p>'); return true; }
+    } catch { /* geste requis ou abonnement impossible */ }
+    return false;
+  };
+  if (Notification.permission === 'denied') return;
+  if (Notification.permission === 'granted') { await subscribe().catch(() => {}); return; }
+  // Demande directe ; si le navigateur attend un geste de l'utilisateur, on propose un bouton.
+  if (await ask()) return;
+  show('<button class="btn primary notice-go" type="button" id="notice-notify">Me prévenir du retour</button>');
+  box.querySelector('#notice-notify').onclick = async () => {
+    if (!(await ask())) toast('Activation impossible dans ce navigateur.', true);
+  };
 }
 
 // ---------- Version ----------

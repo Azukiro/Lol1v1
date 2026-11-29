@@ -23,14 +23,16 @@ namespace Api.Data.Migrations
                 nullable: false,
                 defaultValue: false);
 
-            // Geste d'excuse après la panne : 5 reliques prestige et un champion Exalté au choix pour chaque joueur déjà inscrit au mode.
-            migrationBuilder.Sql(
-                "UPDATE capsule_wallet SET premium_stored = premium_stored + 5, apology_pending = TRUE, version = version + 1;");
+            // Le geste d'excuse lui-même n'est pas versé ici : il l'est une seule fois sur le VPS (Services/OutageApology),
+            // jamais sur l'ancienne base Neon. Cette table garde la trace des versements uniques de ce genre.
+            migrationBuilder.Sql("CREATE TABLE IF NOT EXISTS app_flags (key text PRIMARY KEY, done_at timestamptz NOT NULL DEFAULT now());");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP TABLE IF EXISTS app_flags;");
+
             migrationBuilder.DropColumn(
                 name: "apology_offer",
                 table: "capsule_wallet");

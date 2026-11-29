@@ -5,6 +5,8 @@ const ART = 'capsules-art-v1';
 const SHELL_FILES = ['./', 'index.html', 'app.css', 'app.js', 'icon.svg', 'manifest.webmanifest', 'icons/icon-192.png'];
 const ART_HOSTS = ['ddragon.leagueoflegends.com', 'raw.communitydragon.org'];
 const ART_MAX = 400;
+const BASE = new URL(self.registration.scope).pathname;
+const SHARED = /^\/(api|hubs|health|updates|download)(\/|$)/;
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' : la nouvelle coquille vient du réseau, pas du cache HTTP du navigateur.
@@ -36,7 +38,9 @@ self.addEventListener('fetch', (e) => {
   }
   // Coquille de l'app : servie tout de suite depuis le cache, mise à jour en arrière-plan pour la prochaine ouverture.
   // Au réveil du serveur (plan gratuit : jusqu'à une minute), l'app s'affiche quand même. L'API n'est jamais mise en cache.
-  if (url.origin === location.origin && url.pathname.startsWith('/reliques/')) {
+  // Base de l'app = scope du service worker : /reliques/ sur l'ancien site, / sur reliques.azukiro.fr.
+  // L'API et les routes partagées ne passent jamais par le cache.
+  if (url.origin === location.origin && url.pathname.startsWith(BASE) && !SHARED.test(url.pathname)) {
     e.respondWith(caches.open(SHELL).then(async (cache) => {
       const hit = await cache.match(e.request, { ignoreSearch: true });
       const network = fetch(e.request).then((res) => {
@@ -61,13 +65,13 @@ self.addEventListener('push', (e) => {
     badge: 'icons/badge-96.png',
     tag: data.tag || 'reliques',
     renotify: true,
-    data: { url: data.url || '/reliques/' },
+    data: { url: data.url || self.registration.scope },
   }));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const target = new URL(e.notification.data?.url || '/reliques/', self.location.origin).href;
+  const target = new URL(e.notification.data?.url || self.registration.scope, self.location.origin).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
     const win = wins.find((w) => w.url.startsWith(self.registration.scope));
     return win ? win.focus() : self.clients.openWindow(target);

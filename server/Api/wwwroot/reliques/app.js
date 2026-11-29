@@ -133,7 +133,7 @@ function showNotice(n) {
   el.setAttribute('aria-modal', 'true');
   if (n.movedTo) {
     const url = String(n.movedTo).replace(/\/$/, '');
-    const link = `${url}/reliques/`;
+    const link = n.reliquesUrl || `${url}/reliques/`;
     let host = url;
     try { host = new URL(url).host; } catch { /* URL telle quelle */ }
     el.innerHTML = `<div class="notice-card"><span class="kicker">Duelyst</span><h1>Duelyst change d'adresse</h1>
@@ -150,6 +150,9 @@ function showNotice(n) {
       try {
         const r = await fetch(`${API}/version`, { cache: 'no-store' });
         if (r.ok) { location.reload(); return; }
+        // Ancien serveur passé en mode déménagé pendant la maintenance : on affiche la nouvelle adresse.
+        const next = r.status === 503 ? await readNotice(r) : null;
+        if (next?.movedTo) { el.remove(); showNotice(next); return; }
       } catch { /* réseau coupé : on réessaie */ }
       setTimeout(poll, 30_000);
     };
@@ -2631,7 +2634,7 @@ async function shareBattle() {
   const b = replay.battle; if (!b) return;
   try {
     const { code } = await api(`/capsules/battles/${b.id}/share`, { method: 'POST' });
-    const url = `${location.origin}/reliques/?replay=${encodeURIComponent(code)}`;
+    const url = `${new URL(".", location.href).href}?replay=${encodeURIComponent(code)}`;
     const title = `${b.attacker.displayName} contre ${b.defender.displayName}`;
     if (navigator.share) { try { await navigator.share({ title, text: `Regarde ce combat : ${title}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     await navigator.clipboard.writeText(url);

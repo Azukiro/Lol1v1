@@ -133,16 +133,26 @@ if (writers && builder.Configuration.GetValue("Game:EnableTicker", true))
 var app = builder.Build();
 
 // V1 : migrations appliquées au démarrage (pas de tâche dédiée sur le plan gratuit).
-using (var scope = app.Services.CreateScope())
+// En maintenance ou déménagé, la base n'est pas touchée : le serveur répond même si elle est injoignable
+// (quota Neon épuisé, copie en cours sur le VPS).
+if (writers)
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    if (db.Database.IsRelational()) db.Database.Migrate();
+    if (db.Database.IsRelational())
+    {
+        db.Database.Migrate();
+        OutageApology.GrantOnce(db, builder.Configuration, app.Logger);
+    }
     else db.Database.EnsureCreated();
 }
 
 app.UseForwardedHeaders();
-if (movedTo is not null) app.UseMovedHosting(movedTo);
+// Reliques sur leur propre site (reliques.azukiro.fr) : la PWA y est servie à la racine.
+var reliquesUrl = ReliquesSite.Url(builder.Configuration);
+if (movedTo is not null) app.UseMovedHosting(movedTo, reliquesUrl);
 else if (maintenance) app.UseMaintenance();
+if (movedTo is null && reliquesUrl is not null) app.UseReliquesSite(reliquesUrl);
 
 // En-têtes de sécurité ; CSP stricte sur la page des reliques (aucun script en ligne, ressources limitées).
 app.Use(async (ctx, next) =>

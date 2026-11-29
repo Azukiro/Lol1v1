@@ -16,6 +16,13 @@ les mêmes données pour tous les joueurs.
 | Maintien en éveil (KeepAwake, keepalive.yml) | nécessaire | inutile (inactif hors Render) |
 | Sauvegardes | Neon | `infra/scripts/backup.sh` de Forge (toutes les bases, chaque nuit) |
 
+**Deux sites, un serveur** : `https://duelyst.azukiro.fr` (vitrine, launcher, `/updates`) et
+`https://reliques.azukiro.fr` (PWA des reliques servie à la racine, `Hosting__ReliquesUrl`). Même API, même base,
+mêmes comptes. Les anciens liens `/reliques/…` redirigent vers le site des reliques.
+
+**Geste d'excuse** (5 reliques prestige + un Exalté au choix) : versé une seule fois par l'API au premier démarrage
+hors maintenance sur le VPS (`Capsules__OutageApology__Grant=true`, marqueur dans `app_flags`), jamais sur Neon.
+
 Côté Forge, Duelyst est une **app externe** (`apps/duelyst/forge.json` du dépôt forge) : Forge gère la base,
 l'app Dokploy, le domaine et le webhook ; le code reste ici.
 

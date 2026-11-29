@@ -104,9 +104,89 @@ public sealed class MaintenanceTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Starts_without_a_reachable_database()
+    {
+        // Base injoignable (quota Neon épuisé) : en maintenance le serveur ne la touche pas et répond quand même.
+        using var unreachable = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testing");
+            b.UseSetting("Jwt:Key", "test-key-0123456789-0123456789-0123456789");
+            b.UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=2");
+            b.UseSetting("Game:LoadDataDragon", "false");
+            b.UseSetting("Capsules:LoadCatalog", "false");
+            b.UseSetting("Hosting:Maintenance", "true");
+        });
+        var res = await unreachable.CreateClient().GetAsync("/api/v1/version");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+    }
+
+    [Fact]
     public async Task Without_the_flag_the_site_is_normal()
     {
         var res = await _factory.CreateClient().GetAsync("/api/v1/version");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+}
+
+/// <summary>Reliques sur leur propre domaine (Hosting__ReliquesUrl), servies par la même API.</summary>
+public sealed class ReliquesSiteTests : IClassFixture<ApiFactory>
+{
+    private const string Reliques = "https://reliques.example.test";
+    private readonly WebApplicationFactory<Program> _site;
+
+    public ReliquesSiteTests(ApiFactory factory) =>
+        _site = factory.WithWebHostBuilder(b => b.UseSetting("Hosting:ReliquesUrl", Reliques + "/"));
+
+    private HttpClient Client(string host)
+    {
+        var http = _site.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri($"https://{host}") });
+        return http;
+    }
+
+    [Fact]
+    public async Task Reliques_host_serves_the_pwa_at_its_root()
+    {
+        var http = Client("reliques.example.test");
+        var html = await http.GetStringAsync("/");
+        Assert.Contains("manifest.webmanifest", html);
+        var js = await http.GetAsync("/app.js");
+        Assert.Equal(HttpStatusCode.OK, js.StatusCode);
+        Assert.Contains("readNotice", await js.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Reliques_host_shares_the_api()
+    {
+        var res = await Client("reliques.example.test").GetAsync("/api/v1/version");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/reliques/?view=arena", "/?view=arena")]
+    [InlineData("/capsules/", "/")]
+    public async Task Old_paths_on_the_reliques_host_go_to_its_root(string path, string expected)
+    {
+        var res = await Client("reliques.example.test").GetAsync(path);
+        Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+        Assert.Equal(expected, res.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    public async Task Duelyst_host_sends_reliques_to_their_own_site()
+    {
+        var res = await Client("duelyst.example.test").GetAsync("/reliques/?replay=abc");
+        Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+        Assert.Equal(Reliques + "/?replay=abc", res.Headers.Location!.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await Client("duelyst.example.test").GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Moved_notice_links_to_the_reliques_site()
+    {
+        using var moved = _site.WithWebHostBuilder(b => b.UseSetting("Hosting:MovedTo", "https://duelyst.example.test"));
+        var http = moved.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var body = await (await http.GetAsync("/api/v1/version")).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal(Reliques + "/", (string?)body!["reliquesUrl"]);
+        Assert.Contains($"href=\"{Reliques}/\"", await http.GetStringAsync("/reliques/"));
     }
 }

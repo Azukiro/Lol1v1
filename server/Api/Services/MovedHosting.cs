@@ -28,10 +28,14 @@ public static class MovedHosting
 
     public static bool Maintenance(IConfiguration config) => config.GetValue("Hosting:Maintenance", false);
 
-    public static IApplicationBuilder UseMovedHosting(this IApplicationBuilder app, string target) =>
-        app.UseNotice(
-            new { error = Message(target), movedTo = target },
-            reliques => MovedPage(target, reliques));
+    /// <param name="reliquesUrl">Site des reliques (Hosting__ReliquesUrl) ; à défaut, target + /reliques/.</param>
+    public static IApplicationBuilder UseMovedHosting(this IApplicationBuilder app, string target, string? reliquesUrl = null)
+    {
+        var reliques = reliquesUrl is null ? $"{target}/reliques/" : $"{reliquesUrl}/";
+        return app.UseNotice(
+            new { error = Message(target), movedTo = target, reliquesUrl = reliques },
+            isReliques => MovedPage(target, reliques, isReliques));
+    }
 
     public static IApplicationBuilder UseMaintenance(this IApplicationBuilder app) =>
         app.UseNotice(new { error = MaintenanceMessage, maintenance = true }, _ => MaintenancePage());
@@ -73,15 +77,17 @@ public static class MovedHosting
         return p.EndsWith('/') || p.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || !Path.HasExtension(p);
     }
 
-    private static string MovedPage(string target, bool reliques)
+    private static string MovedPage(string target, string reliquesUrl, bool reliques)
     {
-        var link = WebUtility.HtmlEncode(reliques ? $"{target}/reliques/" : $"{target}/");
-        var shown = WebUtility.HtmlEncode(new Uri(target).Host);
+        var url = reliques ? reliquesUrl : $"{target}/";
+        var link = WebUtility.HtmlEncode(url);
+        var shown = WebUtility.HtmlEncode(new Uri(url).Host);
+        var reliquesHost = WebUtility.HtmlEncode(new Uri(reliquesUrl).Host);
         var steps = reliques
             ? "<li>Ouvre la nouvelle adresse et reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>"
               + "<li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime l'ancienne.</li>"
             : "<li>Le launcher se met à jour tout seul : redémarre-le s'il affiche une erreur.</li>"
-              + "<li>Pour les reliques, ouvre la nouvelle adresse et reconnecte-toi avec le même compte.</li>";
+              + $"<li>Les reliques ont leur propre site : <a href=\"{WebUtility.HtmlEncode(reliquesUrl)}\">{reliquesHost}</a>. Reconnecte-toi avec le même compte.</li>";
         return Shell("Duelyst change d'adresse", $"""
             <p>La nouvelle adresse :</p>
             <a class="url" href="{link}">{shown}</a>
@@ -111,7 +117,7 @@ public static class MovedHosting
             color:#f3d48a;font-size:20px;font-weight:700;word-break:break-all;text-decoration:none}
           .go{display:block;margin:16px 0 24px;padding:14px;border-radius:12px;background:#d8b35a;color:#0b0e14;
             text-align:center;font-weight:700;text-decoration:none}
-          ol{padding-left:20px;color:#aab3c2;margin:0}li{margin-bottom:8px}.note{color:#aab3c2}
+          ol{padding-left:20px;color:#aab3c2;margin:0}li{margin-bottom:8px}li a{color:#f3d48a}.note{color:#aab3c2}
         </style></head>
         <body><main>
           <div class="kicker">Duelyst</div>

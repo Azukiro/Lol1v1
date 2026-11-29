@@ -149,10 +149,11 @@ if (writers)
 
 app.UseForwardedHeaders();
 // Reliques sur leur propre site (reliques.azukiro.fr) : la PWA y est servie à la racine.
+// Ordre : réécriture vers /reliques d'abord, pour que la maintenance reconnaisse la PWA et la laisse servie.
 var reliquesUrl = ReliquesSite.Url(builder.Configuration);
-if (movedTo is not null) app.UseMovedHosting(movedTo, reliquesUrl);
-else if (maintenance) app.UseMaintenance();
 if (movedTo is null && reliquesUrl is not null) app.UseReliquesSite(reliquesUrl);
+if (movedTo is not null) app.UseMovedHosting(movedTo, reliquesUrl);
+else if (maintenance) app.UseMaintenance(reliquesUrl);
 
 // En-têtes de sécurité ; CSP stricte sur la page des reliques (aucun script en ligne, ressources limitées).
 app.Use(async (ctx, next) =>

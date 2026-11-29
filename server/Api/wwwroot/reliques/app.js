@@ -134,18 +134,30 @@ function showNotice(n) {
   if (n.movedTo) {
     const url = String(n.movedTo).replace(/\/$/, '');
     const link = n.reliquesUrl || `${url}/reliques/`;
-    let host = url;
-    try { host = new URL(url).host; } catch { /* URL telle quelle */ }
-    el.innerHTML = `<div class="notice-card"><span class="kicker">Duelyst</span><h1>Duelyst change d'adresse</h1>
+    let host = link;
+    try { host = new URL(link).host; } catch { /* URL telle quelle */ }
+    el.innerHTML = `<div class="notice-card"><span class="kicker">Reliques</span><h1>Reliques change d'adresse</h1>
       <p class="muted">La nouvelle adresse :</p>
       <a class="notice-url" href="${esc(link)}">${esc(host)}</a>
       <a class="btn primary notice-go" href="${esc(link)}">Aller sur la nouvelle adresse</a>
       <ol class="muted"><li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>
       <li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime celle-ci.</li></ol></div>`;
   } else {
-    el.innerHTML = `<div class="notice-card"><span class="kicker">Duelyst</span><h1>Maintenance en cours</h1>
-      <p class="muted">On déménage Duelyst sur un nouveau serveur. Tes données (compte, collection, essence, rang) sont copiées à l'identique.</p>
-      <p class="notice-wait"><span class="wake-dot"></span>L'app revient toute seule dès que la migration est terminée.</p></div>`;
+    // Sur la nouvelle adresse, la PWA est déjà installable pendant la maintenance ; ailleurs (ancien serveur), non.
+    let here = false;
+    try { here = !!n.reliquesUrl && new URL(n.reliquesUrl).origin === location.origin; } catch { /* URL invalide */ }
+    const steps = isIOS
+      ? 'Dans <b>Safari</b> : touche <b>Partager</b>, puis <b>Sur l\'écran d\'accueil</b>.'
+      : 'Menu du navigateur, puis <b>Installer l\'application</b> ou <b>Ajouter à l\'écran d\'accueil</b>.';
+    el.innerHTML = `<div class="notice-card"><span class="kicker">Reliques</span><h1>Maintenance en cours</h1>
+      <p class="muted">On déménage Reliques sur un nouveau serveur. Tes données (compte, collection, essence, rang) sont copiées à l'identique.</p>
+      <p class="notice-wait"><span class="wake-dot"></span>L'app revient toute seule dès que la migration est terminée.</p>
+      ${here && !standalone ? `<button class="btn primary notice-go" type="button" id="notice-install">Installer l'app dès maintenant</button>
+      <p class="muted notice-steps" hidden>${steps}</p>` : ''}</div>`;
+    el.querySelector('#notice-install')?.addEventListener('click', async () => {
+      if (installEvent) { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; return; }
+      el.querySelector('.notice-steps').hidden = false;
+    });
     const poll = async () => {
       try {
         const r = await fetch(`${API}/version`, { cache: 'no-store' });

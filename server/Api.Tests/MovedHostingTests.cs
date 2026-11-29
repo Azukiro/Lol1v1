@@ -38,7 +38,7 @@ public sealed class MovedHostingTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("text/html", res.Content.Headers.ContentType!.MediaType);
         var html = await res.Content.ReadAsStringAsync();
-        Assert.Contains("Duelyst change d'adresse", html);
+        Assert.Contains(path.StartsWith("/reliques") || path.StartsWith("/capsules") ? "Reliques change d'adresse" : "Duelyst change d'adresse", html);
         Assert.Contains($"href=\"{link}\"", html);
         Assert.Contains(">duelyst.example.test<", html);
     }
@@ -98,9 +98,29 @@ public sealed class MaintenanceTests : IClassFixture<ApiFactory>
     [Fact]
     public async Task Pages_show_a_self_refreshing_maintenance_notice()
     {
-        var html = await _maintenance.CreateClient().GetStringAsync("/reliques/");
+        var html = await _maintenance.CreateClient().GetStringAsync("/");
         Assert.Contains("Maintenance en cours", html);
         Assert.Contains("http-equiv=\"refresh\"", html);
+    }
+
+    [Fact]
+    public async Task Reliques_pwa_stays_installable_during_maintenance()
+    {
+        // La PWA (manifeste + service worker) reste servie : l'avis de maintenance est affiché par app.js.
+        var html = await _maintenance.CreateClient().GetStringAsync("/reliques/");
+        Assert.Contains("manifest.webmanifest", html);
+        Assert.DoesNotContain("Maintenance en cours", html);
+    }
+
+    [Fact]
+    public async Task Reliques_site_root_serves_the_pwa_in_maintenance_with_its_url()
+    {
+        using var site = _maintenance.WithWebHostBuilder(b => b.UseSetting("Hosting:ReliquesUrl", "https://reliques.example.test"));
+        var http = site.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://reliques.example.test") });
+        Assert.Contains("manifest.webmanifest", await http.GetStringAsync("/"));
+        var body = await (await http.GetAsync("/api/v1/version")).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.True((bool?)body!["maintenance"]);
+        Assert.Equal("https://reliques.example.test/", (string?)body["reliquesUrl"]);
     }
 
     [Fact]

@@ -34,13 +34,18 @@ public static class MovedHosting
         var reliques = reliquesUrl is null ? $"{target}/reliques/" : $"{reliquesUrl}/";
         return app.UseNotice(
             new { error = Message(target), movedTo = target, reliquesUrl = reliques },
-            isReliques => MovedPage(target, reliques, isReliques));
+            isReliques => MovedPage(target, reliques, isReliques), serveReliquesApp: false);
     }
 
-    public static IApplicationBuilder UseMaintenance(this IApplicationBuilder app) =>
-        app.UseNotice(new { error = MaintenanceMessage, maintenance = true }, _ => MaintenancePage());
+    /// <summary>
+    /// Maintenance : la PWA des reliques reste servie (installable dès maintenant, avis de maintenance par-dessus,
+    /// rechargée toute seule à la fin) ; les autres pages affichent la page de maintenance.
+    /// </summary>
+    public static IApplicationBuilder UseMaintenance(this IApplicationBuilder app, string? reliquesUrl = null) =>
+        app.UseNotice(new { error = MaintenanceMessage, maintenance = true, reliquesUrl = reliquesUrl is null ? null : reliquesUrl + "/" },
+            _ => MaintenancePage(), serveReliquesApp: true);
 
-    private static IApplicationBuilder UseNotice(this IApplicationBuilder app, object apiBody, Func<bool, string> page) =>
+    private static IApplicationBuilder UseNotice(this IApplicationBuilder app, object apiBody, Func<bool, string> page, bool serveReliquesApp) =>
         app.Use(async (ctx, next) =>
         {
             var path = ctx.Request.Path;
@@ -57,7 +62,8 @@ public static class MovedHosting
                 await ctx.Response.WriteAsJsonAsync(apiBody);
                 return;
             }
-            if (!IsPage(path))
+            var reliquesPage = path.StartsWithSegments("/reliques") || path.StartsWithSegments("/capsules");
+            if (!IsPage(path) || (serveReliquesApp && reliquesPage))
             {
                 await next();
                 return;
@@ -67,7 +73,7 @@ public static class MovedHosting
             h.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
             h.XContentTypeOptions = "nosniff";
             ctx.Response.ContentType = "text/html; charset=utf-8";
-            await ctx.Response.WriteAsync(page(path.StartsWithSegments("/reliques") || path.StartsWithSegments("/capsules")));
+            await ctx.Response.WriteAsync(page(reliquesPage));
         });
 
     /// <summary>Navigation vers une page : chemin de dossier, .html ou sans extension (les autres fichiers restent servis).</summary>
@@ -88,7 +94,7 @@ public static class MovedHosting
               + "<li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime l'ancienne.</li>"
             : "<li>Le launcher se met à jour tout seul : redémarre-le s'il affiche une erreur.</li>"
               + $"<li>Les reliques ont leur propre site : <a href=\"{WebUtility.HtmlEncode(reliquesUrl)}\">{reliquesHost}</a>. Reconnecte-toi avec le même compte.</li>";
-        return Shell("Duelyst change d'adresse", $"""
+        return Shell(reliques ? "Reliques change d'adresse" : "Duelyst change d'adresse", $"""
             <p>La nouvelle adresse :</p>
             <a class="url" href="{link}">{shown}</a>
             <a class="go" href="{link}">Aller sur la nouvelle adresse</a>
@@ -120,7 +126,7 @@ public static class MovedHosting
           ol{padding-left:20px;color:#aab3c2;margin:0}li{margin-bottom:8px}li a{color:#f3d48a}.note{color:#aab3c2}
         </style></head>
         <body><main>
-          <div class="kicker">Duelyst</div>
+          <div class="kicker">{{(title.StartsWith("Reliques") ? "Reliques" : "Duelyst")}}</div>
           <h1>{{title}}</h1>
         {{body}}
         </main></body></html>

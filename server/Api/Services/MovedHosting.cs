@@ -88,22 +88,21 @@ public static class MovedHosting
         return p.EndsWith('/') || p.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || !Path.HasExtension(p);
     }
 
+    /// <summary>Reliques toujours en avant (lien principal) ; la vitrine ajoute une ligne pour le launcher Duelyst.</summary>
     private static string MovedPage(string target, string reliquesUrl, bool reliques)
     {
-        var url = reliques ? reliquesUrl : $"{target}/";
-        var link = WebUtility.HtmlEncode(url);
-        var shown = WebUtility.HtmlEncode(new Uri(url).Host);
-        var reliquesHost = WebUtility.HtmlEncode(new Uri(reliquesUrl).Host);
-        var steps = reliques
-            ? "<li>Ouvre la nouvelle adresse et <b>installe la nouvelle app</b> sur ton écran d'accueil.</li>"
-              + "<li><b>Supprime cette ancienne app</b> de ton écran d'accueil : elle ne fonctionnera plus.</li>"
-              + "<li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>"
-            : "<li>Le launcher se met à jour tout seul : redémarre-le s'il affiche une erreur.</li>"
-              + $"<li>Les reliques ont leur propre site : <a href=\"{WebUtility.HtmlEncode(reliquesUrl)}\">{reliquesHost}</a>. Reconnecte-toi avec le même compte.</li>";
-        return Shell(reliques ? "Reliques change d'adresse" : "Duelyst change d'adresse", $"""
-            <p>La nouvelle adresse :</p>
+        var link = WebUtility.HtmlEncode(reliquesUrl);
+        var shown = WebUtility.HtmlEncode(new Uri(reliquesUrl).Host);
+        var duelyst = WebUtility.HtmlEncode($"{target}/");
+        var duelystHost = WebUtility.HtmlEncode(new Uri(target).Host);
+        var steps = "<li>Ouvre la nouvelle adresse et <b>installe la nouvelle app</b> sur ton écran d'accueil.</li>"
+            + "<li><b>Supprime l'ancienne app</b> de ton écran d'accueil : elle ne fonctionnera plus.</li>"
+            + "<li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>"
+            + (reliques ? "" : $"<li>Launcher Duelyst : il se met à jour tout seul (redémarre-le s'il affiche une erreur). Site : <a href=\"{duelyst}\">{duelystHost}</a>.</li>");
+        return Shell("Reliques change d'adresse", $"""
+            <p>La nouvelle adresse de Reliques :</p>
             <a class="url" href="{link}">{shown}</a>
-            <a class="go" href="{link}">Aller sur la nouvelle adresse</a>
+            <a class="go" href="{link}">Ouvrir Reliques</a>
             <ol>{steps}</ol>
             """);
     }

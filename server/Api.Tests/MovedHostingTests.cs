@@ -28,19 +28,20 @@ public sealed class MovedHostingTests : IClassFixture<ApiFactory>
     }
 
     [Theory]
-    [InlineData("/reliques/", "https://duelyst.example.test/reliques/")]
-    [InlineData("/reliques/index.html", "https://duelyst.example.test/reliques/")]
-    [InlineData("/capsules/", "https://duelyst.example.test/reliques/")]
-    [InlineData("/", "https://duelyst.example.test/")]
-    public async Task Pages_show_the_new_address(string path, string link)
+    [InlineData("/reliques/")]
+    [InlineData("/reliques/index.html")]
+    [InlineData("/capsules/")]
+    [InlineData("/")]
+    public async Task Pages_put_reliques_first(string path)
     {
         var res = await Client().GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("text/html", res.Content.Headers.ContentType!.MediaType);
         var html = await res.Content.ReadAsStringAsync();
-        Assert.Contains(path.StartsWith("/reliques") || path.StartsWith("/capsules") ? "Reliques change d'adresse" : "Duelyst change d'adresse", html);
-        Assert.Contains($"href=\"{link}\"", html);
-        Assert.Contains(">duelyst.example.test<", html);
+        Assert.Contains("Reliques change d'adresse", html);
+        Assert.Contains("href=\"https://duelyst.example.test/reliques/\">Ouvrir Reliques", html);
+        // La vitrine garde une ligne pour le launcher Duelyst, en second.
+        Assert.Equal(path == "/", html.Contains("Launcher Duelyst"));
     }
 
     [Fact]

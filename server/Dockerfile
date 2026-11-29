@@ -16,11 +16,13 @@ RUN BUILD=$(date -u +%Y.%m.%d-%H%M) \
  && sed -i "s/__BUILD__/$BUILD/g" /app/wwwroot/reliques/app.js /app/wwwroot/reliques/sw.js
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
+# Commit affiché par /api/v1/version sur le VPS (la CI passe --build-arg GIT_COMMIT ; Render fournit le sien).
+ARG GIT_COMMIT=""
 WORKDIR /app
 COPY --from=build /app .
 COPY --from=launcher / ./updates/
-ENV ASPNETCORE_ENVIRONMENT=Production
-# Render fournit PORT ; 8080 par défaut en local.
+ENV ASPNETCORE_ENVIRONMENT=Production GIT_COMMIT=${GIT_COMMIT}
+# Render fournit PORT ; 8080 par défaut (VPS : domaine Dokploy sur le port 8080).
 ENV PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Api.dll"]

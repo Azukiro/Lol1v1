@@ -297,6 +297,14 @@ namespace Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("active_team");
 
+                    b.Property<string>("ApologyOffer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("apology_offer");
+
+                    b.Property<bool>("ApologyPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("apology_pending");
+
                     b.Property<int>("Essence")
                         .HasColumnType("integer")
                         .HasColumnName("essence");

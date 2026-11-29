@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using Api.Data;
 using Api.Domain.Capsules;
 using Api.Dtos;
@@ -127,6 +127,54 @@ public sealed class CapsuleService(
         return new OpenCapsulesResponse([drop], ToDto(wallet));
     }
 
+    public const int ApologyChoices = 5;
+
+    /// <summary>
+    /// Geste d'excuse : 5 champions tirés au hasard (une seule fois, enregistrés), en priorité parmi ceux que le joueur n'a pas.
+    /// </summary>
+    public async Task<ApologyOfferDto> GetApologyOfferAsync(Guid userId)
+    {
+        var catalog = await catalogs.GetAsync();
+        using var _ = await locks.AcquireAsync(userId);
+        var wallet = await GetOrCreateWalletAsync(userId);
+        if (!wallet.ApologyPending) throw new AppException("Ce cadeau a déjà été récupéré.", 409);
+        var offer = ParseOffer(wallet.ApologyOffer);
+        if (offer.Count == 0 || offer.Any(id => !catalog.ChampionById.ContainsKey(id)))
+        {
+            if (catalog.Champions.Count == 0) throw new AppException("Le catalogue n'est pas encore chargé, réessaie dans un instant.", 503);
+            var owned = (await db.CollectionItems.Where(c => c.UserId == userId && c.Kind == CapsuleItemKind.CHAMPION)
+                .Select(c => c.ItemId).ToListAsync()).ToHashSet();
+            var rng = CryptoRandom.Instance;
+            var shuffled = catalog.Champions.Select(c => c.Id).OrderBy(_ => rng.Next()).ToList();
+            offer = shuffled.Where(id => !owned.Contains(id)).Concat(shuffled.Where(owned.Contains)).Take(ApologyChoices).ToList();
+            wallet.ApologyOffer = System.Text.Json.JsonSerializer.Serialize(offer);
+            await db.SaveChangesAsync();
+        }
+        return new ApologyOfferDto(offer);
+    }
+
+    /// <summary>Geste d'excuse : ajoute le champion choisi (parmi les 5 proposés) à la collection, au palier Exalté.</summary>
+    public async Task<OpenCapsulesResponse> ClaimApologyAsync(Guid userId, int championId)
+    {
+        using var _ = await locks.AcquireAsync(userId);
+        var wallet = await GetOrCreateWalletAsync(userId);
+        if (!wallet.ApologyPending) throw new AppException("Ce cadeau a déjà été récupéré.", 409);
+        if (!ParseOffer(wallet.ApologyOffer).Contains(championId)) throw new AppException("Ce champion ne fait pas partie de ton choix.");
+        Normalize(wallet);
+        var owned = await db.CollectionItems.Where(c => c.UserId == userId).ToDictionaryAsync(c => (c.Kind, c.ItemId));
+        var drop = Grant(wallet, owned, userId, CapsuleItemKind.CHAMPION, championId, CapsuleRules.ChampionRarity, false);
+        wallet.ApologyPending = false;
+        await db.SaveChangesAsync();
+        return new OpenCapsulesResponse([drop], ToDto(wallet));
+    }
+
+    private static List<int> ParseOffer(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return [];
+        try { return System.Text.Json.JsonSerializer.Deserialize<List<int>>(json) ?? []; }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
     /// <summary>Ajoute l'objet tiré à la collection (ou le convertit en essence si doublon) et l'inscrit à l'historique.</summary>
     private CapsuleDropDto Grant(CapsuleWallet wallet, Dictionary<(CapsuleItemKind, int), CollectionItem> owned, Guid userId,
         CapsuleItemKind kind, int itemId, Rarity rarity, bool guaranteed)
@@ -168,7 +216,7 @@ public sealed class CapsuleService(
     }
 
     /// <summary>Mode debug (environnement Development uniquement) : ajoute des capsules et de l'essence sans limite.</summary>
-    public async Task<CapsuleStateDto> DebugGrantAsync(Guid userId, int count, int essence, int premium)
+    public async Task<CapsuleStateDto> DebugGrantAsync(Guid userId, int count, int essence, int premium, bool apology = false)
     {
         using var _ = await locks.AcquireAsync(userId);
         var wallet = await GetOrCreateWalletAsync(userId);
@@ -176,6 +224,7 @@ public sealed class CapsuleService(
         wallet.Stored = Math.Clamp(wallet.Stored + count, 0, 999);
         wallet.Essence = Math.Max(0, wallet.Essence + essence);
         wallet.PremiumStored = Math.Clamp(wallet.PremiumStored + premium, 0, 999);
+        if (apology) { wallet.ApologyPending = true; wallet.ApologyOffer = null; }
         await db.SaveChangesAsync();
         return ToDto(wallet);
     }
@@ -300,6 +349,6 @@ public sealed class CapsuleService(
         var nextAt = w.Stored >= _o.MaxStock ? (DateTimeOffset?)null : w.AccrualAnchor + _o.Interval;
         return new CapsuleStateDto(w.Stored, _o.MaxStock, _o.NotifyAt, nextAt, (int)_o.Interval.TotalSeconds,
             w.Essence, _o.EssencePerCapsule, CapsuleRules.PityThreshold - w.SinceEpic, w.TotalOpened, now,
-            w.PremiumStored, _o.EssencePerPremium);
+            w.PremiumStored, _o.EssencePerPremium, ApologyPending: w.ApologyPending);
     }
 }

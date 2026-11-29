@@ -1,4 +1,4 @@
-using Api.Data;
+﻿using Api.Data;
 using Api.Dtos;
 using Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -43,6 +43,19 @@ public sealed class CapsulesController(
         return res with { State = WithDebug(res.State) };
     }
 
+    /// <summary>Geste d'excuse après la panne : les 5 champions Exaltés proposés.</summary>
+    [HttpGet("apology")]
+    public Task<ApologyOfferDto> Apology() => capsules.GetApologyOfferAsync(User.UserId());
+
+    /// <summary>Geste d'excuse : garde le champion choisi parmi les 5.</summary>
+    [HttpPost("apology/claim")]
+    [EnableRateLimiting(RateLimits.RelicWrite)]
+    public async Task<OpenCapsulesResponse> ClaimApology(ClaimApologyRequest req)
+    {
+        var res = await capsules.ClaimApologyAsync(User.UserId(), req.ChampionId);
+        return res with { State = WithDebug(res.State) };
+    }
+
     [HttpPost("buy")]
     [EnableRateLimiting(RateLimits.RelicWrite)]
     public async Task<CapsuleStateDto> Buy([FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] BuyCapsuleRequest? req) =>
@@ -50,7 +63,7 @@ public sealed class CapsulesController(
 
     [HttpPost("debug/grant")]
     public async Task<ActionResult<CapsuleStateDto>> DebugGrant(DebugGrantRequest req) =>
-        DebugEnabled ? WithDebug(await capsules.DebugGrantAsync(User.UserId(), req.Count, req.Essence, req.Premium)) : NotFound();
+        DebugEnabled ? WithDebug(await capsules.DebugGrantAsync(User.UserId(), req.Count, req.Essence, req.Premium, req.Apology)) : NotFound();
 
     [HttpPost("debug/reset")]
     public async Task<ActionResult<CapsuleStateDto>> DebugReset() =>

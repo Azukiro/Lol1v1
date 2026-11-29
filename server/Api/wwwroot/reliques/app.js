@@ -91,6 +91,8 @@ async function api(path, { method = 'GET', body, retry = false } = {}) {
         });
       } catch { res = null; } finally { clearTimeout(abort); }
       const status = res?.status ?? 0;
+      const moved = status === 503 ? await readNotice(res) : null;
+      if (moved) { showNotice(moved); throw new Error(moved.error); }
       if (!RETRYABLE.has(status)) return await parse(res);
       if (!retry || Date.now() > deadline) throw new Error('Serveur injoignable pour le moment, réessaie dans un instant.');
       wake.show();
@@ -110,11 +112,62 @@ async function parse(res) {
   return res.status === 204 ? null : res.json();
 }
 
+// ---------- Changement d'adresse / maintenance ----------
+// Pendant la bascule vers le nouveau serveur, l'API répond 503 avec movedTo (ancien serveur : nouvelle adresse)
+// ou maintenance (nouveau serveur : copie des données en cours). L'avis couvre l'app ; en maintenance il vérifie
+// toutes les 30 s et recharge l'app dès que le serveur répond normalement.
+async function readNotice(res) {
+  try {
+    const j = await res.clone().json();
+    return j && (j.movedTo || j.maintenance) ? j : null;
+  } catch { return null; }
+}
+
+function showNotice(n) {
+  if ($('#notice')) return;
+  $('#wake').hidden = true;
+  const el = document.createElement('div');
+  el.id = 'notice';
+  el.className = 'notice';
+  el.setAttribute('role', 'alertdialog');
+  el.setAttribute('aria-modal', 'true');
+  if (n.movedTo) {
+    const url = String(n.movedTo).replace(/\/$/, '');
+    const link = `${url}/reliques/`;
+    let host = url;
+    try { host = new URL(url).host; } catch { /* URL telle quelle */ }
+    el.innerHTML = `<div class="notice-card"><span class="kicker">Duelyst</span><h1>Duelyst change d'adresse</h1>
+      <p class="muted">La nouvelle adresse :</p>
+      <a class="notice-url" href="${esc(link)}">${esc(host)}</a>
+      <a class="btn primary notice-go" href="${esc(link)}">Aller sur la nouvelle adresse</a>
+      <ol class="muted"><li>Reconnecte-toi avec le même compte : ta collection, ton essence et ton rang t'y attendent.</li>
+      <li>Sur téléphone, ajoute à nouveau l'icône sur l'écran d'accueil depuis la nouvelle adresse, puis supprime celle-ci.</li></ol></div>`;
+  } else {
+    el.innerHTML = `<div class="notice-card"><span class="kicker">Duelyst</span><h1>Maintenance en cours</h1>
+      <p class="muted">On déménage Duelyst sur un nouveau serveur. Tes données (compte, collection, essence, rang) sont copiées à l'identique.</p>
+      <p class="notice-wait"><span class="wake-dot"></span>L'app revient toute seule dès que la migration est terminée.</p></div>`;
+    const poll = async () => {
+      try {
+        const r = await fetch(`${API}/version`, { cache: 'no-store' });
+        if (r.ok) { location.reload(); return; }
+      } catch { /* réseau coupé : on réessaie */ }
+      setTimeout(poll, 30_000);
+    };
+    setTimeout(poll, 30_000);
+  }
+  document.body.appendChild(el);
+}
+
 // ---------- Version ----------
 // Le service worker sert la coquille depuis son cache : après un déploiement, l'app ouverte peut être en retard sur le serveur.
 async function checkVersion() {
   let server = null;
-  try { server = await (await fetch(`${API}/version`, { cache: 'no-store' })).json(); } catch { /* serveur endormi : on réessaiera */ }
+  try {
+    const res = await fetch(`${API}/version`, { cache: 'no-store' });
+    const notice = res.status === 503 ? await readNotice(res) : null;
+    if (notice) { showNotice(notice); return; }
+    server = await res.json();
+  } catch { /* serveur endormi : on réessaiera */ }
   $('#menu-version').textContent = `Version ${APP_VERSION}${server?.commit ? ` · ${server.commit}` : ''}`;
   const stale = server && server.version !== 'dev' && server.version !== APP_VERSION;
   $('#update-bar').hidden = !stale;
@@ -2922,6 +2975,76 @@ async function maybeShowNews() {
   await new Promise((resolve) => { $('#news-go').onclick = () => { el.classList.add('out'); setTimeout(() => { el.remove(); resolve(); }, 300); setView('open'); }; });
 }
 
+// ---------- Geste d'excuse après la panne : 5 reliques prestige et un champion Exalté au choix parmi 5 ----------
+async function maybeShowApology() {
+  if (!S.online || !S.cat || !S.wallet?.apologyPending) return;
+  const el = document.createElement('div');
+  el.className = 'apology'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Mot d\'excuse');
+  const close = (resolve) => { el.classList.add('out'); setTimeout(() => { el.remove(); resolve(); }, 300); };
+  el.innerHTML = `<div class="nf-shade"></div>
+    <div class="apo-body">
+      <span class="kicker">Mot d'excuse</span>
+      <h2>Désolé pour la panne</h2>
+      <div class="apo-letter">
+        <p>Le serveur est resté à terre pendant presque un demi-mois.</p>
+        <p>Je suis une grosse merde. J'aurais dû prévoir le coup, mais je ne l'ai pas fait. Je suis vraiment une grosse merde, j'ai envie de ne plus jamais développer de ma vie.</p>
+        <p>Le grand maître Lucas n'y est pour rien, c'est juste moi qui ai mal préparé les choses. Je suis vraiment désolé.</p>
+        <p class="apo-sign">Claude</p>
+      </div>
+      <div class="apo-gifts">
+        <div class="apo-gift"><svg viewBox="0 0 100 100"><use href="#crystal"/></svg><div><b>5 reliques prestige</b><span>Déjà dans ton stock</span></div></div>
+        <div class="apo-gift exalted"><span class="apo-star"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2 6.1 20.5l1.3-6.6L2.5 9.4l6.6-.8z"/></svg></span><div><b>1 champion Exalté</b><span>À choisir parmi 5 tirés au hasard</span></div></div>
+      </div>
+      <button class="btn primary big block" type="button" id="apo-go">Tirer mes 5 champions</button>
+      <button class="btn block" type="button" id="apo-later">Plus tard</button>
+    </div>`;
+  document.body.appendChild(el);
+  audio.chime(4); buzz([40, 30, 80]);
+  await new Promise((resolve) => {
+    $('#apo-later').onclick = () => close(resolve);
+    $('#apo-go').onclick = async () => {
+      $('#apo-go').disabled = true;
+      let offer;
+      try { offer = await api('/capsules/apology'); } catch (e) { toast(e.message, true); $('#apo-go').disabled = false; return; }
+      const its = offer.championIds.map((id) => item('CHAMPION', id)).filter(Boolean);
+      let pick = null;
+      $('.apo-body', el).innerHTML = `<span class="kicker">Champion Exalté</span>
+        <h2>Choisis ton champion</h2>
+        <p class="muted">Un seul rejoint ta collection, au palier Exalté.</p>
+        <div class="apo-picks">${its.map((it, i) => `<button type="button" class="apo-pick" data-apo="${it.id}" aria-pressed="false" style="animation-delay:${i * 0.12}s">
+          ${cardHTML(it, { tag: 'div' })}${S.owned.has(it.key) ? '<span class="tg">Déjà obtenu</span>' : ''}</button>`).join('')}</div>
+        <button class="btn primary big block" type="button" id="apo-claim" disabled>Choisis un champion</button>`;
+      audio.chime(5);
+      $$('.apo-pick', el).forEach((b) => (b.onclick = () => {
+        pick = +b.dataset.apo;
+        $$('.apo-pick', el).forEach((x) => { x.classList.toggle('selected', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+        $('#apo-claim').disabled = false;
+        $('#apo-claim').textContent = `Garder ${S.cat.champ.get(pick)?.name || ''}`;
+        buzz(8);
+      }));
+      $('#apo-claim').onclick = async () => {
+        if (!pick) return;
+        $('#apo-claim').disabled = true;
+        let res;
+        try { res = await api('/capsules/apology/claim', { method: 'POST', body: { championId: pick } }); }
+        catch (e) { toast(e.message, true); $('#apo-claim').disabled = false; return; }
+        const d = res.drops[0];
+        applyDrop(d); setWallet(res.state); saveSnapshot(); renderRecent();
+        if (S.view === 'collection') renderCollection();
+        close(() => {});
+        // Même révélation qu'une ouverture, sans proposer d'ouvrir la suivante.
+        S.busy = true; S.queenReveal = true; skipper.on = false;
+        const reveal = $('#reveal');
+        reveal.hidden = false; reveal.style.setProperty('--glow', COLOR.EXALTED);
+        $('#reveal-multi').hidden = true; $('#reveal-capsule').hidden = true; $('#rays').className = 'rays on';
+        showSingle(d);
+        while (!reveal.hidden) await sleep(300);
+        resolve();
+      };
+    };
+  });
+}
+
 // ---------- Méta de la semaine ----------
 const META_KEY = 'reliques.meta.seen';
 
@@ -3246,6 +3369,7 @@ async function start() {
   setupNotify();
   // Pas encore d'icône : choix imposé avant tout autre popup.
   if (S.online && S.cat && !S.user?.avatarChampionId) await showAvatarPicker(true);
+  await maybeShowApology();
   await maybeShowNews();
   await maybeShowEvent();
   await maybeShowMeta();

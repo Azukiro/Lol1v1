@@ -1,4 +1,4 @@
-using Api.Domain;
+﻿using Api.Domain;
 
 namespace Api.Data;
 
@@ -223,6 +223,10 @@ public class CapsuleWallet
     /// <summary>Équipes enregistrées (jsonb, [{name,slots}]) ; celle d'indice <see cref="ActiveTeam"/> est recopiée dans <see cref="Roster"/>.</summary>
     public string? Teams { get; set; }
     public int ActiveTeam { get; set; }
+    /// <summary>Geste d'excuse (panne de novembre 2026) : un champion Exalté à choisir parmi 5, pas encore réclamé.</summary>
+    public bool ApologyPending { get; set; }
+    /// <summary>Les 5 champions proposés pour le geste d'excuse (jsonb, [id] × 5), tirés une fois pour ne pas relancer en rechargeant.</summary>
+    public string? ApologyOffer { get; set; }
     /// <summary>Jeton de concurrence, incrémenté à chaque écriture (AppDbContext) : deux requêtes simultanées ne dépensent pas le même stock.</summary>
     public int Version { get; set; }
 }

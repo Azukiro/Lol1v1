@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 
 namespace Api.Data;
 
@@ -159,6 +159,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Version).IsConcurrencyToken();
             e.Property(x => x.Roster).HasColumnType("jsonb");
             e.Property(x => x.Teams).HasColumnType("jsonb");
+            e.Property(x => x.ApologyOffer).HasColumnType("jsonb");
             e.HasOne<User>().WithOne().HasForeignKey<CapsuleWallet>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 

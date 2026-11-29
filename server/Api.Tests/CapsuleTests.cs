@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Api.Domain.Capsules;
@@ -198,6 +198,43 @@ public class CapsuleFlowTests
         var db = scope.ServiceProvider.GetRequiredService<Api.Data.AppDbContext>();
         db.CapsuleWallets.Single().Essence = essence;
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Apology_offers_five_champions_once_and_grants_the_chosen_one_as_exalted()
+    {
+        await using var factory = new ApiFactory();
+        factory.Services.GetRequiredService<CapsuleCatalogService>().Set(new CapsuleCatalog
+        {
+            Champions = Enumerable.Range(1, 8).Select(i => new CatalogChampion(i, $"Champ{i}", $"Champ{i}")).ToList(),
+            Skins = [], Lines = [], LoadedAt = DateTimeOffset.UtcNow,
+        });
+        var http = await Login(factory, "sorry");
+        Assert.False((await http.GetFromJsonAsync<CapsuleStateDto>("/api/v1/capsules/state", ApiJson.Options))!.ApologyPending);
+        Assert.Equal(HttpStatusCode.Conflict, (await http.GetAsync("/api/v1/capsules/apology")).StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Api.Data.AppDbContext>();
+            db.CapsuleWallets.Single().ApologyPending = true;
+            await db.SaveChangesAsync();
+        }
+        Assert.True((await http.GetFromJsonAsync<CapsuleStateDto>("/api/v1/capsules/state", ApiJson.Options))!.ApologyPending);
+
+        // Tiré une seule fois : recharger ne relance pas le tirage.
+        var offer = (await http.GetFromJsonAsync<ApologyOfferDto>("/api/v1/capsules/apology", ApiJson.Options))!.ChampionIds;
+        Assert.Equal(5, offer.Distinct().Count());
+        Assert.Equal(offer, (await http.GetFromJsonAsync<ApologyOfferDto>("/api/v1/capsules/apology", ApiJson.Options))!.ChampionIds);
+
+        var outside = Enumerable.Range(1, 8).First(id => !offer.Contains(id));
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/api/v1/capsules/apology/claim", new { championId = outside })).StatusCode);
+
+        var res = (await (await http.PostAsJsonAsync("/api/v1/capsules/apology/claim", new { championId = offer[2] })).EnsureSuccessStatusCode()
+            .Content.ReadFromJsonAsync<OpenCapsulesResponse>(ApiJson.Options))!;
+        var d = Assert.Single(res.Drops);
+        Assert.Equal((CapsuleItemKind.CHAMPION, offer[2], Rarity.EXALTED, true), (d.Kind, d.ItemId, d.Rarity, d.IsNew));
+        Assert.False(res.State.ApologyPending);
+        Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsJsonAsync("/api/v1/capsules/apology/claim", new { championId = offer[0] })).StatusCode);
     }
 
     [Fact]

@@ -115,12 +115,19 @@ builder.Services.AddRateLimiter(o =>
         : RateLimitPartition.GetFixedWindowLimiter(Ip(c), _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) }));
 });
 
+// Ancien hébergement après la bascule vers le VPS : plus aucune écriture en base (voir MovedHosting).
+// Nouveau serveur tant que la copie des données n'est pas faite : maintenance (retirée par le script de bascule).
+var movedTo = MovedHosting.Target(builder.Configuration);
+var maintenance = movedTo is null && MovedHosting.Maintenance(builder.Configuration);
+var writers = movedTo is null && !maintenance;
+
 builder.Services.AddHostedService<ReferenceDataLoader>();
 if (builder.Configuration.GetValue("Capsules:LoadCatalog", true))
     builder.Services.AddHostedService<CapsuleCatalogLoader>();
-builder.Services.AddHostedService<CapsuleNotifier>();
+if (writers)
+    builder.Services.AddHostedService<CapsuleNotifier>();
 builder.Services.AddHostedService<KeepAwake>();
-if (builder.Configuration.GetValue("Game:EnableTicker", true))
+if (writers && builder.Configuration.GetValue("Game:EnableTicker", true))
     builder.Services.AddHostedService<ArbitrationTicker>();
 
 var app = builder.Build();
@@ -134,6 +141,8 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseForwardedHeaders();
+if (movedTo is not null) app.UseMovedHosting(movedTo);
+else if (maintenance) app.UseMaintenance();
 
 // En-têtes de sécurité ; CSP stricte sur la page des reliques (aucun script en ligne, ressources limitées).
 app.Use(async (ctx, next) =>
@@ -202,10 +211,12 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", time = DateTimeOffset.UtcNow }));
-// Build déployé (version.txt écrit par le Dockerfile, « dev » en local) et commit fourni par Render.
+// Build déployé (version.txt écrit par le Dockerfile, « dev » en local) et commit (fourni par Render, ou gravé
+// dans l'image par la CI via GIT_COMMIT pour le VPS).
 var buildFile = Path.Combine(AppContext.BaseDirectory, "version.txt");
 var build = File.Exists(buildFile) ? File.ReadAllText(buildFile).Trim() : "dev";
-var commit = Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") is { Length: >= 7 } sha ? sha[..7] : null;
+var commit = (Environment.GetEnvironmentVariable("RENDER_GIT_COMMIT") ?? Environment.GetEnvironmentVariable("GIT_COMMIT"))
+    is { Length: >= 7 } sha ? sha[..7] : null;
 app.MapGet("/api/v1/version", (HttpContext ctx) =>
 {
     ctx.Response.Headers.CacheControl = "no-store";

@@ -1,17 +1,21 @@
-using Api.Domain.Capsules;
+﻿using Api.Domain.Capsules;
 
 namespace Api.Dtos;
 
 public sealed record CapsuleStateDto(
     int Available, int MaxStock, int NotifyAt, DateTimeOffset? NextAt, int IntervalSeconds,
     int Essence, int EssencePerCapsule, int PityIn, int TotalOpened, DateTimeOffset ServerTime,
-    int PremiumAvailable, int EssencePerPremium, bool Debug = false);
+    int PremiumAvailable, int EssencePerPremium, bool Debug = false, bool ApologyPending = false);
 
 public sealed record CapsuleDropDto(CapsuleItemKind Kind, int ItemId, Rarity Rarity, bool IsNew, int Count, int Essence, bool Guaranteed);
 
 public sealed record OpenCapsulesRequest(int Count, CapsuleType Type = CapsuleType.STANDARD);
 public sealed record BuyCapsuleRequest(CapsuleType Type = CapsuleType.STANDARD);
 public sealed record OpenCapsulesResponse(List<CapsuleDropDto> Drops, CapsuleStateDto State);
+
+/// <summary>Geste d'excuse : les 5 champions Exaltés proposés, un seul à garder.</summary>
+public sealed record ApologyOfferDto(List<int> ChampionIds);
+public sealed record ClaimApologyRequest(int ChampionId);
 
 public sealed record OwnedItemDto(CapsuleItemKind Kind, int ItemId, int Count, DateTimeOffset FirstObtainedAt);
 public sealed record CapsuleHistoryDto(CapsuleItemKind Kind, int ItemId, Rarity Rarity, bool IsNew, DateTimeOffset OpenedAt);
@@ -55,7 +59,8 @@ public sealed record CapsuleCatalogDto(
 /// </summary>
 public sealed record QueenPackDto(int ChampionId, int EssenceCost, int Items, List<RarityOddsDto> Rates);
 
-public sealed record DebugGrantRequest(int Count, int Essence = 0, int Premium = 0);
+/// <summary>Apology : remet le geste d'excuse en attente (nouveau tirage de 5 champions).</summary>
+public sealed record DebugGrantRequest(int Count, int Essence = 0, int Premium = 0, bool Apology = false);
 
 public sealed record PushKeyDto(string? PublicKey);
 public sealed record PushSubscribeRequest(string Endpoint, string P256dh, string Auth);

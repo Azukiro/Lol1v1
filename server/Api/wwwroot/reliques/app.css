@@ -2397,3 +2397,46 @@ button.tb-p { transition: transform .12s; } button.tb-p:active { transform: scal
 .tt-cap { margin: -10px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
 .inst { padding-top: 54px; }
 .end-stats { width: 100%; justify-self: stretch; align-self: stretch; }
+
+/* ===================== Geste d'excuse (panne) ===================== */
+.apology { position: fixed; inset: 0; z-index: 90; overflow: auto; background: #05080d; display: grid; align-items: center; animation: fade .3s; }
+.apology.out { opacity: 0; transition: opacity .3s; }
+.apo-body { position: relative; z-index: 4; display: grid; gap: 14px; width: min(100%, 520px); margin: 0 auto; padding: calc(28px + var(--safe-t)) 18px calc(26px + var(--safe-b)); }
+.apo-body > * { animation: view-rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+.apo-body .kicker { color: var(--cyan); }
+.apo-body h2 { font-size: clamp(30px, 8vw, 40px); line-height: 1; }
+.apo-letter { padding: 16px 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+.apo-letter p { margin: 0 0 10px; line-height: 1.5; }
+.apo-sign { margin: 4px 0 0 !important; text-align: right; font-family: var(--display); font-weight: 800; font-style: italic; color: var(--gold-2); }
+.apo-sign::before { content: '— '; }
+.apo-gifts { display: grid; gap: 10px; }
+.apo-gift { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 18px; background: var(--panel-2); }
+.apo-gift > svg, .apo-star { width: 46px; height: 46px; flex: none; display: grid; place-items: center; }
+.apo-star { border-radius: 50%; background: var(--exalted); animation: apo-spin 6s linear infinite; }
+.apo-star svg { width: 24px; height: 24px; fill: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+.apo-gift > div { display: grid; gap: 2px; }
+.apo-gift span { color: var(--muted); font-size: 13px; }
+.apo-gift.exalted b { background: var(--exalted); -webkit-background-clip: text; background-clip: text; color: transparent; animation: apo-spin 6s linear infinite; }
+@keyframes apo-spin { to { --spin: 360deg; } }
+.apo-picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.apo-pick { flex: 0 0 calc((100% - 40px) / 5); }
+@media (max-width: 480px) { .apo-pick { flex-basis: calc((100% - 20px) / 3); } }
+.apo-pick { position: relative; display: grid; gap: 6px; justify-items: center; border-radius: 14px; padding: 4px; outline: 2px solid transparent; transition: outline-color .15s, transform .15s;
+  animation: view-rise .5s cubic-bezier(.2, .8, .2, 1) both; }
+.apo-pick .card { width: 100%; pointer-events: none; }
+.apo-pick { transition: outline-color .15s, transform .15s, opacity .15s, filter .15s; }
+.apo-pick.selected { outline: 3px solid var(--gold-2); outline-offset: 1px; transform: translateY(-4px) scale(1.04); }
+.apo-picks:has(.selected) .apo-pick:not(.selected) { opacity: .5; filter: saturate(.4); }
+.apo-pick:focus-visible { outline-color: var(--gold-2); }
+@media (prefers-reduced-motion: reduce) { .apo-body > *, .apo-pick, .apo-gift.exalted b, .apo-star { animation: none; } }
+
+/* Changement d'adresse / maintenance pendant la bascule vers le nouveau serveur */
+.notice { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: calc(24px + var(--safe-t)) 20px calc(24px + var(--safe-b)); background: var(--bg); overflow-y: auto; }
+.notice-card { width: 100%; max-width: 440px; display: grid; gap: 14px; }
+.notice-card .kicker { color: var(--cyan); }
+.notice-card h1 { font-size: 30px; }
+.notice-card p, .notice-card ol { margin: 0; }
+.notice-card ol { padding-left: 20px; display: grid; gap: 8px; }
+.notice-url { display: block; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--gold-2); font-family: var(--display); font-weight: 800; font-size: 20px; word-break: break-all; text-decoration: none; }
+.notice-go { justify-content: center; text-decoration: none; }
+.notice-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }

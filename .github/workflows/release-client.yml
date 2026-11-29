@@ -12,6 +12,7 @@ on:
 permissions:
   contents: write   # le GITHUB_TOKEN intégré suffit pour publier la Release (pas de PAT nécessaire)
   packages: write   # image ghcr.io de l'installeur
+  actions: write    # relance deploy-api.yml (VPS) pour embarquer le nouvel installeur
 
 concurrency:
   group: release-client
@@ -94,3 +95,8 @@ jobs:
         run: |
           if [ -z "$HOOK" ]; then echo "::warning::RENDER_DEPLOY_HOOK absent, redéploiement manuel nécessaire"; exit 0; fi
           curl -fsS -X POST "$HOOK"
+      # VPS (Forge) : l'image de l'API embarque /updates au build, il faut donc la reconstruire.
+      - name: Redéployer l'API sur le VPS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy-api.yml -R "${{ github.repository }}" --ref "${{ github.ref_name }}"

@@ -1054,6 +1054,33 @@ function renderOdds() {
   $('#odds-note').textContent = oddsNote();
 }
 
+// ---------- Appareils connectés ----------
+const DEVICE_ICON = {
+  phone: '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+  desk: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>',
+};
+const fullDate = (iso) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+async function showDevices() {
+  openSheet('<div class="devices"><h2>Mes appareils</h2><p class="muted">Chargement…</p></div>');
+  let list;
+  try { list = await api('/me/devices', { retry: true }); }
+  catch (e) { openSheet(`<div class="devices"><h2>Mes appareils</h2><p class="form-error">${esc(e.message)}</p></div>`); return; }
+  const rows = list.map((d) => `<li class="device${d.current ? ' current' : ''}">
+      <span class="device-ico">${/iPhone|iPad|Android/.test(d.label) ? DEVICE_ICON.phone : DEVICE_ICON.desk}</span>
+      <span class="device-main"><b>${esc(d.label)}</b><small>${d.current ? 'Cet appareil' : `Actif ${ago(d.lastSeenAt)}`} · connecté le ${fullDate(d.createdAt)}</small></span>
+      ${d.current ? '<span class="chip">Ici</span>' : `<button class="btn small" data-revoke="${d.id}">Déconnecter</button>`}
+    </li>`).join('');
+  openSheet(`<div class="devices"><h2>Mes appareils</h2>
+    <p class="muted">Les appareils connectés à ton compte. Un appareil que tu ne reconnais pas ? Déconnecte-le, puis change ton mot de passe.</p>
+    <ul class="device-list">${rows}</ul></div>`);
+  $$('#sheet-body [data-revoke]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/me/devices/${b.dataset.revoke}`, { method: 'DELETE' }); toast('Appareil déconnecté.'); b.closest('li').remove(); }
+    catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
+}
+
 function showOdds() {
   openSheet(`<div class="odds"><h2>Taux de drop</h2><div class="odds-table">${oddsHTML()}</div><p class="odds-note">${esc(oddsNote())}</p></div>`);
 }
@@ -3399,6 +3426,8 @@ async function submitAuth(e) {
 
 async function logout() {
   try { const sub = await currentSub(); if (sub && S.token) await fetch(`${API}/capsules/push/unsubscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` }, body: JSON.stringify({ endpoint: sub.endpoint }) }); } catch { /* best effort */ }
+  // Retire cet appareil de « Mes appareils » (jeton révoqué côté serveur).
+  if (S.token) fetch(`${API}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${S.token}` } }).catch(() => {});
   store.del(snapKey());
   S.token = null; S.user = null; S.owned.clear(); S.recent = []; S.friend = null;
   store.del('capsules.token'); store.del('capsules.user');
@@ -3499,6 +3528,7 @@ function bind() {
   $('#sound-toggle').onclick = () => { S.sound = !S.sound; store.set('capsules.sound', S.sound ? 'on' : 'off'); soundLabel(); };
   soundLabel();
   $('#odds-btn').onclick = () => { if (S.cat) showOdds(); };
+  $('#devices-menu').onclick = () => showDevices();
   $('#odds-row').onclick = () => { if (S.cat) showOdds(); };
   $('#profile-menu').onclick = () => { if (S.user) showProfile(S.user.id); };
   $('#guide-menu').onclick = () => showGuide();

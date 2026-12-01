@@ -6,6 +6,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<RiotAccount> RiotAccounts => Set<RiotAccount>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<UserPreset> UserPresets => Set<UserPreset>();
     public DbSet<Series> Series => Set<Series>();
@@ -51,6 +52,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Email).HasMaxLength(256);
             e.Property(x => x.PasswordResetHash).HasMaxLength(64);
             e.Property(x => x.DisplayName).HasMaxLength(64);
+        });
+        b.Entity<UserSession>(e =>
+        {
+            e.ToTable("user_session");
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.Label).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(300);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<RiotAccount>(e =>

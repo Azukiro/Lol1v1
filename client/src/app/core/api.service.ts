@@ -70,6 +70,10 @@ export class ApiService {
   forgotPassword(email: string) {
     return this.post<{ sent: boolean }>('/auth/forgot-password', { email });
   }
+  /** Révoque le jeton de cet appareil côté serveur (liste « Mes appareils »). */
+  logout() {
+    return this.post<void>('/auth/logout');
+  }
   /** waitMs : abandonne après ce délai (erreur TimeoutError, pas HttpErrorResponse). */
   me(waitMs?: number) {
     const req = this.http.get<User>(this.url('/me'));
@@ -176,6 +180,8 @@ export class AuthService {
   }
 
   logout() {
+    // Requête lancée avant l'effacement du jeton (l'intercepteur le lit à l'envoi) ; échec sans conséquence.
+    if (readToken()) this.api.logout().catch(() => {});
     writeToken(null);
     this.user.set(null);
   }

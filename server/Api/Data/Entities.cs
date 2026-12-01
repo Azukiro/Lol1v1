@@ -14,7 +14,27 @@ public class User
     /// <summary>SHA-256 du jeton « mot de passe oublié » en cours (le jeton lui-même n'est que dans l'email).</summary>
     public string? PasswordResetHash { get; set; }
     public DateTimeOffset? PasswordResetExpiresAt { get; set; }
+    /// <summary>Jetons émis avant cette date refusés (posée au changement de mot de passe : déconnecte tout).</summary>
+    public DateTimeOffset? TokensValidAfter { get; set; }
     public RiotAccount? RiotAccount { get; set; }
+}
+
+/// <summary>
+/// Appareil connecté : une ligne par jeton de connexion, créée à sa première requête (les jetons émis avant
+/// le suivi apparaissent donc aussi). Révoquer la ligne déconnecte l'appareil.
+/// </summary>
+public class UserSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    /// <summary>SHA-256 du jeton (le jeton lui-même n'est jamais stocké).</summary>
+    public string TokenHash { get; set; } = "";
+    /// <summary>Résumé lisible : « Chrome · Windows », « App Duelyst · Windows », « Safari · iPhone ».</summary>
+    public string Label { get; set; } = "";
+    public string UserAgent { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset LastSeenAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
 }
 
 public class RiotAccount

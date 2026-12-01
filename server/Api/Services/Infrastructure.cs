@@ -44,7 +44,9 @@ public sealed class TokenService(Microsoft.Extensions.Options.IOptions<JwtOption
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(o.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(
             o.Issuer, o.Audience,
-            [new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new Claim(JwtRegisteredClaimNames.Email, user.Email), new Claim("name", user.DisplayName)],
+            // jti : deux connexions dans la même seconde donnent deux jetons distincts (un appareil chacun).
+            [new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new Claim(JwtRegisteredClaimNames.Email, user.Email), new Claim("name", user.DisplayName),
+             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))],
             expires: DateTime.UtcNow.AddDays(o.LifetimeDays),
             signingCredentials: creds);
         return new JwtSecurityTokenHandler().WriteToken(token);

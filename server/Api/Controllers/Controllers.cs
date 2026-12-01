@@ -84,7 +84,14 @@ public sealed class AuthController(AppDbContext db, IPasswordHasher<User> hasher
         user.PasswordHash = hasher.HashPassword(user, req.Password);
         user.PasswordResetHash = null;
         user.PasswordResetExpiresAt = null;
+        // Déconnecte tous les appareils, y compris ceux dont le jeton n'a pas encore été vu par le suivi.
+        // Seconde tronquée moins une : le nouveau jeton (exp à la seconde) reste valide.
+        var now = DateTimeOffset.UtcNow;
+        user.TokensValidAfter = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond)).AddSeconds(-1);
+        var sessions = await db.UserSessions.Where(s => s.UserId == user.Id && s.RevokedAt == null).ToListAsync();
+        foreach (var s in sessions) s.RevokedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
+        HttpContext.RequestServices.GetService<SessionTracker>()?.Forget(sessions.Select(s => s.Id));
         return new AuthResponse(tokens.Create(user), Mapping.ToDto(user));
     }
 }
@@ -100,6 +107,41 @@ public sealed class UsersController(AppDbContext db) : ControllerBase
         var user = await db.Users.Include(u => u.RiotAccount).FirstOrDefaultAsync(u => u.Id == User.UserId())
             ?? throw new AppException("Compte introuvable.", 401);
         return Mapping.ToDto(user);
+    }
+
+    /// <summary>Appareils connectés au compte (non révoqués), le plus récemment actif d'abord.</summary>
+    [HttpGet("me/devices")]
+    public async Task<List<DeviceDto>> Devices()
+    {
+        var current = HttpContext.Items[SessionTracker.ItemKey] as Guid?;
+        var list = await db.UserSessions.Where(s => s.UserId == User.UserId() && s.RevokedAt == null).ToListAsync();
+        return list.OrderByDescending(s => s.Id == current).ThenByDescending(s => s.LastSeenAt)
+            .Select(s => new DeviceDto(s.Id, s.Label, s.CreatedAt, s.LastSeenAt, s.Id == current)).ToList();
+    }
+
+    /// <summary>Déconnecte un appareil du compte (effet immédiat).</summary>
+    [HttpDelete("me/devices/{id:guid}")]
+    public async Task<IActionResult> RevokeDevice(Guid id, [FromServices] TimeProvider clock)
+    {
+        var session = await db.UserSessions.FirstOrDefaultAsync(s => s.Id == id && s.UserId == User.UserId())
+            ?? throw new AppException("Appareil introuvable.", 404);
+        session.RevokedAt ??= clock.GetUtcNow();
+        await db.SaveChangesAsync();
+        HttpContext.RequestServices.GetService<SessionTracker>()?.Forget([id]);
+        return NoContent();
+    }
+
+    /// <summary>Déconnexion : le jeton de cet appareil ne sert plus.</summary>
+    [HttpPost("auth/logout")]
+    public async Task<IActionResult> Logout([FromServices] TimeProvider clock)
+    {
+        if (HttpContext.Items[SessionTracker.ItemKey] is Guid id)
+        {
+            var session = await db.UserSessions.FirstOrDefaultAsync(s => s.Id == id);
+            if (session is not null) { session.RevokedAt ??= clock.GetUtcNow(); await db.SaveChangesAsync(); }
+            HttpContext.RequestServices.GetService<SessionTracker>()?.Forget([id]);
+        }
+        return NoContent();
     }
 
     /// <summary>Liaison du compte Riot à partir des informations lues via la LCU.</summary>

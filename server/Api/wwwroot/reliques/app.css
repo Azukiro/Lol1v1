@@ -285,6 +285,16 @@ h2 { font-size: 19px; }
 .facts b { font-size: 16px; }
 .facts span { font-size: 11px; color: var(--muted); }
 .odds { display: grid; gap: 6px; padding: 18px; }
+.devices { display: grid; gap: 10px; padding: 18px; }
+.devices h2 { margin: 0; padding-right: 44px; }
+.devices p { margin: 0; font-size: 14px; line-height: 1.45; }
+.device-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.device { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.device.current { border-color: rgba(200, 169, 106, .45); }
+.device-ico svg { width: 26px; height: 26px; display: block; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.device.current .device-ico svg { stroke: var(--cyan); }
+.device-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.device-main small { color: var(--muted); font-size: 12px; }
 .odds-row { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; padding: 10px 12px; border-radius: 10px; background: var(--panel); }
 .odds-row .name { font-family: var(--display); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--rc); }
 

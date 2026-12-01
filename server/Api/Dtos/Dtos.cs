@@ -8,6 +8,7 @@ public sealed record RegisterRequest(string Email, string Password, string Displ
 public sealed record LoginRequest(string Email, string Password);
 public sealed record ForgotPasswordRequest(string Email);
 public sealed record ResetPasswordRequest(string Token, string Password);
+public sealed record DeviceDto(Guid Id, string Label, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, bool Current);
 public sealed record AuthResponse(string Token, UserDto User);
 public sealed record UserDto(Guid Id, string Email, string DisplayName, RiotAccountDto? RiotAccount, int? AvatarChampionId = null);
 public sealed record RiotAccountDto(string Puuid, string GameName, string TagLine, string Region, string RiotId, int? ProfileIconId);

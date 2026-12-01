@@ -58,6 +58,21 @@ builder.Services
                     ctx.Token = token;
                 return Task.CompletedTask;
             },
+            // Appareils connectés : enregistre le jeton, refuse ceux révoqués (absent en maintenance : base non touchée).
+            OnTokenValidated = async ctx =>
+            {
+                if (ctx.HttpContext.RequestServices.GetService<SessionTracker>() is not { } tracker) return;
+                var (raw, expires) = ctx.SecurityToken switch
+                {
+                    Microsoft.IdentityModel.JsonWebTokens.JsonWebToken j => (j.EncodedToken, j.ValidTo),
+                    System.IdentityModel.Tokens.Jwt.JwtSecurityToken t => (t.RawData, t.ValidTo),
+                    _ => (null, default),
+                };
+                if (raw is null || !Guid.TryParse(ctx.Principal?.FindFirst("sub")?.Value, out var userId)) return;
+                var sid = await tracker.TouchAsync(raw, userId, expires, jwt.LifetimeDays, ctx.Request.Headers.UserAgent.ToString());
+                if (sid is null) ctx.Fail("Session révoquée.");
+                else ctx.HttpContext.Items[SessionTracker.ItemKey] = sid.Value;
+            },
         };
     });
 builder.Services.AddAuthorization();
@@ -123,6 +138,7 @@ var movedTo = MovedHosting.Target(builder.Configuration);
 var maintenance = movedTo is null && MovedHosting.Maintenance(builder.Configuration);
 var writers = movedTo is null && !maintenance;
 
+if (writers) builder.Services.AddSingleton<SessionTracker>();
 builder.Services.AddHostedService<ReferenceDataLoader>();
 if (builder.Configuration.GetValue("Capsules:LoadCatalog", true))
     builder.Services.AddHostedService<CapsuleCatalogLoader>();

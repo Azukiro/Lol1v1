@@ -11,6 +11,9 @@ public class User
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>Champion choisi comme icône de profil (CommunityDragon champion-icons/{id}.png).</summary>
     public int? AvatarChampionId { get; set; }
+    /// <summary>SHA-256 du jeton « mot de passe oublié » en cours (le jeton lui-même n'est que dans l'email).</summary>
+    public string? PasswordResetHash { get; set; }
+    public DateTimeOffset? PasswordResetExpiresAt { get; set; }
     public RiotAccount? RiotAccount { get; set; }
 }
 

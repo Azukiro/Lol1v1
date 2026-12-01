@@ -41,6 +41,52 @@ public sealed class AuthController(AppDbContext db, IPasswordHasher<User> hasher
             throw new AppException("Email ou mot de passe incorrect.", 401);
         return new AuthResponse(tokens.Create(user), Mapping.ToDto(user));
     }
+
+    /// <summary>
+    /// Envoie un lien de réinitialisation. Réponse identique que le compte existe ou non (pas d'énumération des emails),
+    /// et l'envoi se fait en arrière-plan pour que le temps de réponse ne trahisse rien non plus.
+    /// </summary>
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest req, [FromServices] IEmailSender mail, [FromServices] TimeProvider clock,
+        [FromServices] IConfiguration config, [FromServices] IWebHostEnvironment env, [FromServices] ILogger<AuthController> logger)
+    {
+        var email = (req.Email ?? "").Trim().ToLowerInvariant();
+        if (!email.Contains('@') || email.Length > 256) throw new AppException("Email invalide.");
+        var page = ResetTokens.PageUrl(config, env, Request)
+            ?? throw new AppException("Réinitialisation indisponible pour le moment.", 503);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user is not null)
+        {
+            var token = ResetTokens.Create();
+            user.PasswordResetHash = ResetTokens.Hash(token);
+            user.PasswordResetExpiresAt = clock.GetUtcNow() + ResetTokens.Lifetime;
+            await db.SaveChangesAsync();
+            var (text, html) = ResetTokens.Email(user.DisplayName, $"{page}?reset={token}");
+            _ = Task.Run(async () =>
+            {
+                try { await mail.SendAsync(user.Email, "Reliques · mot de passe oublié", text, html); }
+                catch (Exception e) { logger.LogError(e, "Échec de l'envoi de l'email de réinitialisation."); }
+            });
+        }
+        return Ok(new { sent = true });
+    }
+
+    /// <summary>Nouveau mot de passe à partir du jeton reçu par email ; le jeton ne sert qu'une fois. Connecte le joueur.</summary>
+    [HttpPost("reset-password")]
+    public async Task<ActionResult<AuthResponse>> ResetPassword(ResetPasswordRequest req, [FromServices] TimeProvider clock)
+    {
+        if (req.Password is null || req.Password.Length < 8) throw new AppException("Mot de passe : 8 caractères minimum.");
+        var hash = ResetTokens.Hash(req.Token ?? "");
+        var user = string.IsNullOrEmpty(req.Token) ? null
+            : await db.Users.Include(u => u.RiotAccount).FirstOrDefaultAsync(u => u.PasswordResetHash == hash);
+        if (user is null || user.PasswordResetExpiresAt is not { } expires || expires < clock.GetUtcNow())
+            throw new AppException("Lien expiré ou déjà utilisé. Redemande un email.", 400);
+        user.PasswordHash = hasher.HashPassword(user, req.Password);
+        user.PasswordResetHash = null;
+        user.PasswordResetExpiresAt = null;
+        await db.SaveChangesAsync();
+        return new AuthResponse(tokens.Create(user), Mapping.ToDto(user));
+    }
 }
 
 [ApiController]

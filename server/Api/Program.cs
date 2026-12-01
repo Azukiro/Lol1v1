@@ -76,6 +76,8 @@ builder.Services.AddSingleton<ReferenceDataService>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<LauncherReleaseService>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.Configure<MailOptions>(builder.Configuration.GetSection("Mail"));
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<ISeriesNotifier, SeriesNotifier>();
 builder.Services.AddScoped<SeriesService>();
 builder.Services.Configure<CapsuleOptions>(builder.Configuration.GetSection("Capsules"));

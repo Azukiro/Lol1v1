@@ -3338,22 +3338,58 @@ function debugReveal(alias) {
 }
 
 // ---------- Authentification ----------
-let registering = false;
+// login | register | forgot (demande du lien) | reset (lien reçu par email, ?reset=jeton)
+let authMode = 'login';
+let resetToken = null;
+const AUTH_TEXT = {
+  login: { title: 'Reliques', lead: 'Une relique toutes les heures. Ouvre, collectionne, complète tes gammes.', submit: 'Se connecter', toggle: 'Pas encore de compte ? Créer un compte' },
+  register: { title: 'Reliques', lead: 'Une relique toutes les heures. Ouvre, collectionne, complète tes gammes.', submit: 'Créer mon compte', toggle: 'Déjà un compte ? Se connecter' },
+  forgot: { title: 'Mot de passe oublié', lead: 'Entre l\'email de ton compte, on t\'envoie un lien pour en choisir un nouveau.', submit: 'Envoyer le lien', toggle: 'Retour à la connexion' },
+  reset: { title: 'Nouveau mot de passe', lead: 'Choisis ton nouveau mot de passe, 8 caractères minimum.', submit: 'Changer le mot de passe', toggle: 'Retour à la connexion' },
+};
+
 function showAuth() {
   $('#app').hidden = true; $('#auth').hidden = false;
-  $('#name-field').hidden = !registering;
-  $('#auth-submit').textContent = registering ? 'Créer mon compte' : 'Se connecter';
-  $('#auth-toggle').textContent = registering ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte';
-  $('[name=password]').autocomplete = registering ? 'new-password' : 'current-password';
+  const t = AUTH_TEXT[authMode];
+  $('#auth-title').textContent = t.title;
+  $('#auth-title').classList.toggle('compact', authMode === 'forgot' || authMode === 'reset');
+  $('#auth-lead').textContent = t.lead;
+  $('#auth-submit').textContent = t.submit;
+  $('#auth-toggle').textContent = t.toggle;
+  $('#name-field').hidden = authMode !== 'register';
+  $('#email-field').hidden = authMode === 'reset';
+  $('#password-field').hidden = authMode === 'forgot';
+  $('#auth-forgot').hidden = authMode !== 'login';
+  $('#password-label').textContent = authMode === 'reset' ? 'Nouveau mot de passe' : 'Mot de passe';
+  $('[name=password]').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+  $('#auth-submit').hidden = false;
+  $('#auth-ok').hidden = true;
+  $('#auth-error').textContent = '';
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  if (mode !== 'reset' && resetToken) { resetToken = null; history.replaceState(null, '', location.pathname); }
+  showAuth();
+  (authMode === 'reset' ? $('[name=password]') : $('[name=email]')).focus();
 }
 
 async function submitAuth(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const body = { email: f.get('email'), password: f.get('password'), ...(registering ? { displayName: f.get('displayName') } : {}) };
   $('#auth-error').textContent = ''; $('#auth-submit').disabled = true;
   try {
-    const res = await api(`/auth/${registering ? 'register' : 'login'}`, { method: 'POST', body, retry: !registering });
+    if (authMode === 'forgot') {
+      await api('/auth/forgot-password', { method: 'POST', body: { email: f.get('email') }, retry: true });
+      $('#auth-ok').textContent = `Si un compte existe pour ${f.get('email')}, un lien vient d'être envoyé. Il est valable 1 heure, pense à regarder les spams.`;
+      $('#auth-ok').hidden = false; $('#auth-submit').hidden = true;
+      return;
+    }
+    const res = authMode === 'reset'
+      ? await api('/auth/reset-password', { method: 'POST', body: { token: resetToken, password: f.get('password') } })
+      : await api(`/auth/${authMode}`, { method: 'POST', retry: authMode === 'login',
+        body: { email: f.get('email'), password: f.get('password'), ...(authMode === 'register' ? { displayName: f.get('displayName') } : {}) } });
+    if (authMode === 'reset') { resetToken = null; authMode = 'login'; history.replaceState(null, '', location.pathname); toast('Mot de passe changé.'); }
     S.token = res.token; S.user = res.user;
     store.set('capsules.token', res.token); store.set('capsules.user', JSON.stringify(res.user));
     await start();
@@ -3436,7 +3472,8 @@ async function start() {
 // ---------- Événements ----------
 function bind() {
   $('#auth-form').addEventListener('submit', submitAuth);
-  $('#auth-toggle').onclick = () => { registering = !registering; $('#auth-error').textContent = ''; showAuth(); };
+  $('#auth-toggle').onclick = () => setAuthMode(authMode === 'login' ? 'register' : 'login');
+  $('#auth-forgot').onclick = () => setAuthMode('forgot');
   $$('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#capsule').onclick = () => openCapsules(1);
   $('#open-one').onclick = () => openCapsules(1);
@@ -3749,5 +3786,7 @@ const params = new URLSearchParams(location.search);
 const startView = params.get('view');
 if (['collection', 'arena', 'friends', 'profile'].includes(startView)) S.view = startView;
 if (['foes', 'ladder', 'boss'].includes(params.get('tab'))) S.arenaTab = params.get('tab');
-if (S.token) { start(); setView(S.view); } else showAuth();
+// Lien « mot de passe oublié » reçu par email : prioritaire, même si une session est déjà ouverte sur cet appareil.
+if (params.get('reset')) { resetToken = params.get('reset'); authMode = 'reset'; showAuth(); }
+else if (S.token) { start(); setView(S.view); } else showAuth();
 if (params.get('replay')) openSharedReplay(params.get('replay'));

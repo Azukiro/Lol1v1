@@ -54,12 +54,18 @@ h2 { font-size: 19px; }
 .auth-card { width: 100%; max-width: 380px; text-align: center; }
 .auth-logo svg { width: 72px; height: 72px; filter: drop-shadow(0 0 24px rgba(200, 169, 106, .5)); }
 .auth h1 { font-size: 40px; margin: 10px 0 8px; }
+.auth h1.compact { font-size: 27px; text-wrap: balance; }
 .auth form { margin-top: 26px; display: grid; gap: 14px; text-align: left; }
 .field { display: grid; gap: 6px; }
 .field span { font-size: 13px; color: var(--muted); }
 .field input { height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel); outline: none; }
 .field input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(200, 169, 106, .15); }
 .form-error { color: var(--pink); min-height: 20px; margin: 0; font-size: 14px; }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.link-sm { color: var(--cyan); font-size: 13px; padding: 0; }
+.link-sm:hover, .link:hover { text-decoration: underline; }
+.form-ok { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; line-height: 1.45;
+  background: rgba(200, 169, 106, .1); border: 1px solid rgba(200, 169, 106, .35); }
 .fine { color: var(--muted); font-size: 12px; margin-top: 20px; }
 
 /* Barre du haut */

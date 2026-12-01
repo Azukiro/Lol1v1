@@ -400,6 +400,7 @@ Données traitées : e-mail, hash du mot de passe, Riot ID, PUUID, historique de
 | `Jwt__Audience` | `duelyst-client` | Render (ou valeur par défaut) | fixe | 🟡 |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | Render | fixe | 🟡 |
 | `PORT` | fourni par Render | **ne pas définir** | Render | — |
+| `Mail__Host`, `Mail__Port` (587), `Mail__User`, `Mail__Password`, `Mail__From` | Brevo : `smtp-relay.brevo.com`, `587`, identifiant SMTP `…@smtp-brevo.com` (pas l'email du compte), clé SMTP (Brevo → SMTP & API → Clés SMTP), `noreply@azukiro.fr` (domaine `azukiro.fr` authentifié dans Brevo → Expéditeurs, domaines et IP dédiées) | Dokploy → Environment | Fournisseur d'emails | 🔴 « mot de passe oublié » : sans elles, le lien n'est écrit que dans les logs de l'API |
 | `Riot__ApiKey` | `RGAPI-…` | Render uniquement | Portail Riot (§10.2) | ⚪ |
 | `API_URL` | `https://<service>.onrender.com` (défaut `http://localhost:5080`) | env au build du client ; variable GitHub Actions `API_URL` | Render (§6) | 🟡 |
 | `GH_TOKEN` | fine-grained PAT, Contents R/W | Secret GitHub Actions ; env local lors d'une publication manuelle | GitHub (§8.2) | 🟡 |

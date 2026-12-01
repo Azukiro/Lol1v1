@@ -66,6 +66,10 @@ export class ApiService {
   login(email: string, password: string) {
     return this.post<AuthResponse>('/auth/login', { email, password });
   }
+  /** Lien de réinitialisation par email ; même réponse que le compte existe ou non. */
+  forgotPassword(email: string) {
+    return this.post<{ sent: boolean }>('/auth/forgot-password', { email });
+  }
   /** waitMs : abandonne après ce délai (erreur TimeoutError, pas HttpErrorResponse). */
   me(waitMs?: number) {
     const req = this.http.get<User>(this.url('/me'));

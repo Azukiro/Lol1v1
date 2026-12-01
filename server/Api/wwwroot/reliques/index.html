@@ -26,12 +26,16 @@
   <section id="auth" class="auth" hidden>
     <div class="auth-card">
       <div class="auth-logo"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#capsule-mini"/></svg></div>
-      <h1>Reliques</h1>
-      <p class="muted">Une relique toutes les heures. Ouvre, collectionne, complète tes gammes.</p>
+      <h1 id="auth-title">Reliques</h1>
+      <p class="muted" id="auth-lead">Une relique toutes les heures. Ouvre, collectionne, complète tes gammes.</p>
       <form id="auth-form" novalidate>
         <label class="field" id="name-field" hidden><span>Pseudo</span><input name="displayName" autocomplete="nickname" maxlength="32"></label>
-        <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
-        <label class="field"><span>Mot de passe</span><input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+        <label class="field" id="email-field"><span>Email</span><input name="email" type="email" autocomplete="email" required></label>
+        <div class="field" id="password-field">
+          <label for="auth-password" class="field-head"><span id="password-label">Mot de passe</span><button class="link-sm" id="auth-forgot" type="button">Mot de passe oublié ?</button></label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" required>
+        </div>
+        <p class="form-ok" id="auth-ok" role="status" hidden></p>
         <p class="form-error" id="auth-error" role="alert"></p>
         <button class="btn primary block" type="submit" id="auth-submit">Se connecter</button>
       </form>

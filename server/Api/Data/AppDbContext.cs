@@ -49,6 +49,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.ToTable("user");
             e.HasIndex(x => x.Email).IsUnique();
             e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.PasswordResetHash).HasMaxLength(64);
             e.Property(x => x.DisplayName).HasMaxLength(64);
         });
 

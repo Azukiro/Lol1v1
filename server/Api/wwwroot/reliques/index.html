@@ -48,19 +48,38 @@
   <div class="amb" id="amb" aria-hidden="true"></div>
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#capsule-mini"/></svg><span id="view-title">Reliques</span></div>
+      <button class="me-btn" type="button" data-view="profile" aria-label="Mon profil"><span class="avatar" id="me-av"></span></button>
+      <div class="brand"><span id="view-title">Accueil</span></div>
       <nav class="tabs" aria-label="Sections">
-        <button class="tab" data-view="friends">Club</button>
+        <button class="tab" data-view="home" aria-current="page">Accueil</button>
         <button class="tab" data-view="collection">Collection</button>
-        <button class="tab" data-view="open" aria-current="page">Reliques</button>
-        <button class="tab" data-view="arena">Arène</button>
-        <button class="tab" data-view="profile">Profil</button>
+        <button class="tab" data-view="arena">Duels</button>
       </nav>
       <div class="essence-pill" title="Essence (doublons)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 13 8 8 15 3 8z"/></svg><b id="essence">0</b></div>
     </header>
 
+    <!-- Accueil : la relique, puis ce qu'il y a à faire maintenant -->
+    <main id="view-home" class="view view-home">
+      <div class="home-relic" id="home-relic-card">
+        <button class="hr-main" type="button" id="home-relic" aria-label="Mes reliques">
+          <svg class="hr-crystal" viewBox="0 0 100 100" aria-hidden="true"><use href="#crystal"/></svg>
+          <span class="hr-txt"><b class="num" id="home-relic-n">Reliques</b><span class="muted" id="home-relic-sub"></span></span>
+        </button>
+        <button class="btn primary" type="button" id="home-relic-go">Ouvrir</button>
+      </div>
+      <section>
+        <div class="section-head"><h2>À faire</h2><span class="muted" id="todo-count"></span></div>
+        <div class="todo-list" id="todo"></div>
+      </section>
+      <section id="home-feed-block" hidden>
+        <div class="section-head"><h2>Chez tes potes</h2><span class="muted">7 derniers jours</span></div>
+        <div class="feed" id="feed"></div>
+      </section>
+    </main>
+
     <!-- Vue ouverture -->
-    <main id="view-open" class="view view-open">
+    <main id="view-open" class="view view-open" hidden>
+      <button class="back-link" type="button" data-view="home"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none"/></svg>Accueil</button>
       <div class="type-switch" role="tablist" aria-label="Type de relique">
         <button role="tab" data-type="STANDARD" aria-selected="true"><span>Relique</span><b id="count-std">0</b></button>
         <button role="tab" data-type="PREMIUM" aria-selected="false"><span>Prestige</span><b id="count-prem">0</b></button>
@@ -165,51 +184,31 @@
       <section id="coll-body" class="coll-body"></section>
     </main>
 
-    <!-- Vue arène -->
+    <!-- Vue duels : amis et classement réunis, on défie depuis la ligne -->
     <main id="view-arena" class="view view-arena" hidden>
-      <section class="arena-hero" id="arena-hero">
-        <div class="hero-rating">
-          <span class="kicker">Ta cote</span>
-          <b id="arena-rating">1000</b>
-          <span class="muted" id="arena-record">Aucun combat</span>
-        </div>
-        <div class="hero-rank"><span class="kicker">Rang</span><b id="arena-rank">—</b></div>
-        <button class="icon-btn help" id="tuto-btn" aria-label="Revoir le tuto des combats"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" fill="none"/><circle cx="12" cy="17" r=".6"/></svg></button>
-        <div class="hero-season" id="arena-season"></div>
-        <div class="hero-extras" id="arena-extras"></div>
-        <div class="hero-rewards rw" id="reward-day"></div>
+      <section class="duels-head" id="arena-hero">
+        <div class="dh-top"><span id="arena-tier"></span><b class="num" id="arena-rating">1000</b><span class="muted" id="arena-rank"></span>
+          <span class="sp"></span>
+          <button class="icon-btn help" id="tuto-btn" aria-label="Comment marchent les combats"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" fill="none"/><circle cx="12" cy="17" r=".6"/></svg></button></div>
+        <div class="dh-season" id="arena-season"></div>
       </section>
 
-      <section class="arena-team" id="arena-team"></section>
-
       <div class="segmented arena-tabs" role="tablist">
-        <button data-arena="foes" aria-selected="true">Adversaires</button>
-        <button data-arena="ladder">Classement</button>
+        <button data-arena="foes" aria-selected="true">Mes potes</button>
+        <button data-arena="ladder">Tout le monde</button>
         <button data-arena="boss">Boss</button>
       </div>
       <section id="arena-body" class="arena-body"></section>
-    </main>
 
-    <!-- Vue amis -->
-    <main id="view-friends" class="view view-friends" hidden>
-      <h1 class="club-title">Club</h1>
-      <div class="stories" id="stories"></div>
-      <form class="friend-add" id="friend-form">
-        <input id="friend-query" placeholder="Riot ID (Pseudo#TAG) ou pseudo" autocomplete="off" required minlength="2">
-        <button class="btn primary" type="submit">Ajouter</button>
-      </form>
-      <section class="rival-card" id="rival-card" hidden></section>
-      <section>
-        <div class="section-head"><h2>Fil</h2><span class="muted">7 derniers jours</span></div>
-        <div class="feed" id="feed"></div>
-      </section>
-      <section>
-        <div class="section-head"><h2>Tous mes potes</h2><span class="muted" id="friends-count"></span></div>
-        <div class="friends" id="friends-list"></div>
-      </section>
-      <section id="suggest-block" hidden>
-        <div class="section-head"><h2>Croisés en série</h2></div>
-        <div class="friends" id="suggest-list"></div>
+      <section class="duels-friends" id="duels-friends">
+        <form class="friend-add" id="friend-form">
+          <input id="friend-query" placeholder="Ajouter un pote : Pseudo#TAG ou pseudo" autocomplete="off" required minlength="2">
+          <button class="btn primary" type="submit">Ajouter</button>
+        </form>
+        <div id="suggest-block" hidden>
+          <div class="section-head"><h2>Croisés en série</h2></div>
+          <div class="friends" id="suggest-list"></div>
+        </div>
       </section>
     </main>
 
@@ -219,6 +218,7 @@
         <div class="menu-user" id="menu-user"></div>
         <div class="me-stats" id="me-stats"></div>
         <div class="me-extra" id="me-extra"></div>
+        <div id="me-pass"></div>
         <button class="btn block" id="profile-menu">Voir mon profil complet</button>
       </section>
       <section class="settings" aria-label="Réglages">
@@ -226,6 +226,7 @@
         <button id="install-menu" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Installer l'app</span></button>
         <button id="sound-toggle"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span>Son : activé</span></button>
         <button id="odds-btn"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Taux de drop</span></button>
+        <button id="meta-menu"><svg viewBox="0 0 24 24"><path d="M5 8h13l-4-4M19 16H6l4 4"/></svg><span>Patch de la semaine</span></button>
         <button id="tuto-menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 17v.01"/></svg><span>Comment marchent les combats</span></button>
         <button id="guide-menu"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM9 10h6M9 14h6"/></svg><span>Guide des règles</span></button>
         <button id="devices-menu"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h7"/><rect x="16" y="9" width="5" height="11" rx="1.2"/></svg><span>Mes appareils</span></button>
@@ -234,12 +235,10 @@
       <div class="menu-version" id="menu-version"></div>
     </main>
 
-    <nav class="bottom-nav five" aria-label="Sections">
-      <button data-view="friends"><svg viewBox="0 0 24 24" class="stroke"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.7 0 4.5 1.8 4.5 5.4"/></svg>Club</button>
+    <nav class="bottom-nav three" aria-label="Sections">
+      <button data-view="home" aria-current="page"><svg viewBox="0 0 24 24" class="stroke"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Accueil<i class="badge" id="nav-badge" hidden></i></button>
       <button data-view="collection"><svg viewBox="0 0 24 24" class="stroke"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/></svg>Collection</button>
-      <button data-view="open" class="fab" aria-current="page" aria-label="Reliques"><span class="fab-in"><svg viewBox="0 0 100 100"><use href="#relic-ink"/></svg></span><i class="badge" id="nav-badge" hidden></i></button>
-      <button data-view="arena"><svg viewBox="0 0 24 24" class="stroke"><use href="#ico-arena"/></svg>Arène<i class="badge" id="arena-badge" hidden></i></button>
-      <button data-view="profile"><svg viewBox="0 0 24 24" class="stroke"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/></svg>Profil</button>
+      <button data-view="arena"><svg viewBox="0 0 24 24" class="stroke"><use href="#ico-arena"/></svg>Duels<i class="badge" id="arena-badge" hidden></i></button>
     </nav>
   </div>
 
@@ -319,6 +318,9 @@
       <button class="btn primary" id="b-close" hidden>Continuer</button>
     </div>
   </div>
+
+  <!-- Duel express : trois temps forts (lanes, objectifs, teamfights) puis le résultat et le duel suivant -->
+  <div id="duel" class="duel" hidden role="dialog" aria-modal="true" aria-label="Duel"></div>
 
   <!-- Tuto des combats (format stories) -->
   <div id="tuto" class="tuto" hidden role="dialog" aria-modal="true" aria-label="Tuto des combats">

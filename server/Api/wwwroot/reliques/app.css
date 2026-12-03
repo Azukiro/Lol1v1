@@ -2458,3 +2458,151 @@ button.tb-p { transition: transform .12s; } button.tb-p:active { transform: scal
 .notice-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .notice-push { display: grid; gap: 8px; }
 .notice-ok { margin: 0; color: var(--green); font-weight: 600; }
+
+/* ============ v6 : accueil « À faire », duels réunis, duel express ============ */
+/* Navigation : 3 onglets, profil sur l'avatar du haut */
+.bottom-nav.three { grid-template-columns: repeat(3, 1fr); padding-top: 10px; }
+.me-btn { flex: none; border-radius: 50%; }
+.me-btn .avatar { width: 36px; height: 36px; font-size: 15px; }
+.me-btn[aria-current] .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--cyan); }
+.topbar .brand { flex: 1; }
+@media (min-width: 760px) { .topbar .brand { flex: none; } .topbar .tabs { flex: 1; } }
+.back-link { display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: var(--muted); font-weight: 700; font-size: 14px; padding: 6px 4px; }
+.back-link svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Accueil */
+.view-home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; max-width: 560px; }
+.home-relic { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 10px; border-radius: 22px; background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(200, 169, 106, .25); }
+.hr-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.hr-crystal { width: 64px; height: 64px; flex: none; filter: drop-shadow(0 6px 16px rgba(106, 167, 224, .5)); animation: hr-float 3.6s ease-in-out infinite; }
+@keyframes hr-float { 50% { transform: translateY(-4px); } }
+.hr-txt { display: grid; min-width: 0; }
+.hr-txt b { font-size: 24px; line-height: 1.05; white-space: nowrap; }
+.hr-txt .muted { font-size: 13px; }
+.home-relic.empty { box-shadow: inset 0 0 0 1px var(--line); }
+.home-relic.empty .hr-crystal { opacity: .45; animation: none; filter: none; }
+.home-relic.empty .hr-txt b { font-size: 19px; font-stretch: 100%; }
+.home-relic.empty #home-relic-go { background: rgba(255, 255, 255, .07); color: var(--text); }
+
+.todo-list { display: grid; gap: 8px; }
+.todo { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--panel); animation: view-rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.todo:nth-child(2) { animation-delay: .05s; } .todo:nth-child(3) { animation-delay: .1s; } .todo:nth-child(n + 4) { animation-delay: .15s; }
+.todo.hot { box-shadow: inset 0 0 0 1.5px rgba(229, 83, 75, .55); background: linear-gradient(100deg, rgba(229, 83, 75, .1), transparent 60%), var(--panel); }
+.td-pic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--panel-2); color: var(--cyan); }
+.td-pic > svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.td-pic .avatar { width: 44px; height: 44px; }
+.td-art { position: relative; width: 44px; height: 44px; border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 2px var(--rc, var(--line-2)); }
+.td-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 14%; }
+.td-txt { flex: 1; min-width: 0; display: grid; }
+.td-txt b { font-size: 15px; line-height: 1.2; }
+.td-txt span { font-size: 13px; color: var(--muted); }
+.todo .btn { flex: none; }
+.todo-done { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 16px; border-radius: 18px; background: var(--panel); }
+.todo-done svg { width: 42px; height: 42px; fill: none; stroke: var(--green); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.todo-done b { font-family: var(--display); font-size: 20px; font-stretch: 115%; }
+.todo-done span { color: var(--muted); font-size: 14px; max-width: 34ch; }
+
+/* Duels */
+.duels-head { --tc: var(--cyan); display: grid; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--panel);
+  background-image: radial-gradient(120% 140% at 0 0, color-mix(in srgb, var(--tc) 14%, transparent), transparent 60%); }
+.dh-top { display: flex; align-items: center; gap: 10px; }
+.dh-top > .num { font-size: 30px; line-height: 1; }
+.dh-top .muted { font-weight: 700; }
+.dh-top .sp { flex: 1; }
+.duels-head .help { position: static; width: 34px; height: 34px; }
+.dh-season { display: grid; gap: 8px; }
+.ds-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; font-size: 13px; }
+.ds-line.small { font-size: 12px; color: var(--muted); justify-content: flex-start; }
+.ds-line.small > span { flex: 1; min-width: 60%; }
+.ds-line.small b { color: var(--text); }
+.ds-bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.ds-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--tc), var(--nc, var(--tc))); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+.tg.ev { --rc: var(--yellow); cursor: pointer; }
+.tg.loss { --rc: var(--pink); }
+
+.drows { display: grid; gap: 6px; }
+.drow { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.drow .pos { width: 24px; flex: none; text-align: center; font-family: var(--display); font-weight: 800; font-stretch: 72%; font-size: 18px; color: var(--muted); }
+.drow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.drow .avatar { width: 40px; height: 40px; font-size: 16px; }
+.drow .who { min-width: 0; display: grid; }
+.drow .who b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow .who > span { font-size: 12px; color: var(--muted); }
+.drow .btn { flex: none; }
+.drow.me { background: rgba(200, 169, 106, .09); border-color: rgba(200, 169, 106, .35); }
+.drow.me .pos { color: var(--cyan); }
+.drow.hot { border-color: rgba(229, 83, 75, .5); background: linear-gradient(100deg, rgba(229, 83, 75, .1), transparent 60%), var(--panel); }
+.drow.idle { opacity: .55; }
+.dwait { flex: none; font-size: 12px; color: var(--muted); text-align: right; max-width: 92px; }
+i.v { font-style: normal; font-weight: 700; }
+i.v.easy { color: var(--green); } i.v.even { color: var(--yellow); } i.v.hard { color: var(--pink); }
+.lwrap { display: flex; align-items: center; gap: 8px; }
+.lwrap .lrow { flex: 1; min-width: 0; }
+.lwrap .btn { flex: none; }
+.duels-friends { display: grid; gap: 14px; }
+
+/* Duel express */
+.duel { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 14px; overflow-y: auto;
+  padding: calc(14px + var(--safe-t)) 16px calc(18px + var(--safe-b)); background: radial-gradient(120% 70% at 50% 0, #142033, var(--bg) 70%); }
+.duel > * { width: 100%; max-width: 520px; margin-inline: auto; }
+.dz-load { margin: auto; display: grid; justify-items: center; gap: 10px; text-align: center; }
+.dz-load .avatar { width: 72px; height: 72px; font-size: 28px; animation: hr-float 1.4s ease-in-out infinite; }
+.dz-load h2 { font-size: 24px; }
+.dz-bars { display: flex; gap: 5px; }
+.dz-bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .18); overflow: hidden; position: relative; }
+.dz-bars i.done { background: #fff; }
+.dz-bars i.on::after { content: ''; position: absolute; inset: 0; background: #fff; transform-origin: left; animation: dz-fill 2.8s linear forwards; }
+@keyframes dz-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.dz-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.dz-head .avatar { width: 32px; height: 32px; font-size: 13px; }
+.dz-head .dz-score { flex: 1; text-align: center; font-size: 26px; }
+.dz-card { position: relative; display: block; width: 100%; min-height: 260px; flex: 1 1 260px; max-height: 420px; border-radius: 24px; overflow: hidden; background: var(--panel); text-align: left;
+  box-shadow: 0 0 0 1.5px var(--line); animation: dz-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+.dz-card.me { box-shadow: 0 0 0 2px var(--green); } .dz-card.them { box-shadow: 0 0 0 2px var(--pink); }
+.dz-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; animation: dz-zoom 3s ease-out both; }
+.dz-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(10, 15, 22, .95)); }
+.dz-cap { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 16px; display: grid; gap: 6px; }
+.dz-cap .kicker { color: var(--cyan); }
+.dz-cap h2 { font-size: 24px; }
+.dz-cap > span:last-child { color: var(--muted); font-size: 14px; }
+@keyframes dz-in { from { opacity: 0; transform: translateX(24px) scale(.98); } }
+@keyframes dz-zoom { from { transform: scale(1.08); } }
+.dz-phases { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dz-phases li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: var(--panel); font-size: 14px; }
+.dz-phases .d { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--line-2); }
+.dz-phases li.me .d { background: var(--green); color: var(--ink); } .dz-phases li.me .w { color: var(--green); }
+.dz-phases li.them .d { background: var(--pink); color: #fff; } .dz-phases li.them .w { color: var(--pink); }
+.dz-phases li.eq .d { background: var(--yellow); color: var(--ink); } .dz-phases li.eq .w { color: var(--yellow); }
+.dz-phases li.next { opacity: .4; }
+.dz-phases .l .muted { font-size: 13px; }
+.dz-actions { display: flex; gap: 8px; }
+.dz-actions > .btn { flex: 1; }
+.dz-actions.col { flex-direction: column; }
+.dz-row { display: flex; gap: 8px; }
+.dz-row .btn { flex: 1; }
+.dz-result { display: grid; justify-items: center; gap: 8px; text-align: center; padding-top: 18px; }
+.dz-big { font-family: var(--display); font-weight: 800; font-stretch: 125%; font-size: 54px; line-height: .95; letter-spacing: -.02em; animation: dz-pop .5s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes dz-pop { from { opacity: 0; transform: scale(.7); } }
+.duel.won .dz-big { color: var(--gold-2); text-shadow: 0 0 40px rgba(200, 169, 106, .45); }
+.duel.lost .dz-big { color: var(--pink); }
+.dz-result > p { margin: 0; color: var(--muted); }
+.dz-stats { display: flex; justify-content: center; gap: 26px; margin-top: 8px; }
+.dz-stats > div { display: grid; }
+.dz-stats b { font-size: 30px; line-height: 1; }
+.dz-stats span { font-size: 12px; color: var(--muted); }
+.dz-stats .up b { color: var(--green); } .dz-stats .down b { color: var(--pink); } .dz-stats .ess b { color: var(--gold-2); }
+.dz-pass { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(200, 169, 106, .1); font-size: 13px; text-align: left; }
+.dz-pass svg, .dz-pass img { width: 26px; height: 26px; flex: none; }
+.dz-follow { display: grid; gap: 12px; margin-top: auto; }
+.dz-next { position: relative; display: grid; gap: 12px; padding: 14px; border-radius: 22px; overflow: hidden; background: var(--panel); isolation: isolate; animation: dz-in .5s .15s cubic-bezier(.2, .8, .2, 1) both; }
+.dz-next-art { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; opacity: .5; }
+.dz-next::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(40, 10, 12, .25), rgba(14, 10, 14, .94) 72%); }
+.dz-next-top { display: flex; align-items: center; gap: 10px; }
+.dz-next-top .who { flex: 1; display: grid; min-width: 0; }
+.dz-next-top .who b { font-family: var(--display); font-size: 20px; font-stretch: 112%; }
+.dz-next-top .who .muted { font-size: 12px; }
+.dz-next-top i.v { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+@media (prefers-reduced-motion: reduce) { .hr-crystal, .todo, .dz-card, .dz-card img, .dz-big, .dz-next, .dz-load .avatar { animation: none; } .dz-bars i.on::after { animation: none; transform: none; } }
+.dz-card.mvp { min-height: 170px; flex: 1 1 170px; max-height: 300px; box-shadow: 0 0 0 1.5px rgba(200, 169, 106, .45); animation-delay: .1s; }
+.dz-follow { margin-top: 0; }

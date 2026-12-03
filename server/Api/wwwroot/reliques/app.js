@@ -28,7 +28,7 @@ const S = {
   cat: null,
   owned: new Map(),
   recent: [],
-  view: 'open',
+  view: 'home',
   type: 'STANDARD',
   busy: false,
   sound: store.get('capsules.sound') !== 'off',
@@ -431,6 +431,7 @@ function tick() {
 
 function renderTimer() {
   const w = S.wallet;
+  renderHomeRelic();
   if (!w.nextAtMs) { $('#next-text').textContent = w.available >= w.maxStock ? 'Stock plein' : ''; $('#timer-fill').style.width = '100%'; return; }
   const left = Math.max(0, w.nextAtMs - now());
   const m = Math.floor(left / 60000); const s = Math.floor((left % 60000) / 1000);
@@ -483,6 +484,7 @@ function renderWallet() {
   $('#total-opened').textContent = w.totalOpened ? `${w.totalOpened} ouvertes` : '';
   const all = w.available + w.premiumAvailable;
   const badge = $('#nav-badge'); badge.hidden = !all; badge.textContent = all;
+  renderHomeRelic();
   document.title = all ? `(${all}) Reliques` : 'Reliques';
   try { all ? navigator.setAppBadge?.(all) : navigator.clearAppBadge?.(); } catch { /* non supporté */ }
   $('#debug').hidden = !w.debug;
@@ -1301,6 +1303,8 @@ async function saveRoster(slots) {
     S.roster = await api('/capsules/roster', { method: 'PUT', body: { slots } });
     if (S.teams[S.activeTeam]) S.teams[S.activeTeam].slots = S.roster;
     closeSheet(); renderRoster(); buzz(20);
+    if (S.view === 'home') renderHome();
+    loadArena({ quiet: true });
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1432,6 +1436,8 @@ function setUser(user) {
   S.user = user;
   store.set('capsules.user', JSON.stringify(user));
   $('#menu-user').innerHTML = `<span class="avatar">${avatarInner(user)}</span><span><b>${esc(user.displayName)}</b>${esc(user.email)}</span>`;
+  $('#me-av').innerHTML = avatarInner(user);
+  setFrame($('#me-av'), user.frame, user.legend);
   renderMe();
 }
 
@@ -1441,6 +1447,8 @@ function renderMe() {
   const a = S.arena, owned = S.owned?.size || 0, st = S.myStats;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   el.innerHTML = (a ? cell(fmtInt(a.rating), a.rank ? `cote · #${a.rank}` : 'cote') + cell(`${a.wins}–${a.losses}`, 'victoires – défaites') : '') + (owned ? cell(fmtInt(owned), 'objets collectionnés') : '');
+  const pass = $('#me-pass');
+  if (pass) pass.innerHTML = a?.pass ? passHTML(a.pass) : '';
   const extra = $('#me-extra');
   if (!extra || !st) return;
   const form = (st.form || []).slice(-10);
@@ -1463,15 +1471,6 @@ function friendHTML(p) {
     ${p.added ? `<button class="icon-btn" data-unfriend="${p.userId}" aria-label="Retirer ${esc(p.displayName)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`
       : `<button class="btn small" data-befriend="${p.userId}">Ajouter</button>`}
   </div>`;
-}
-
-/** Bande de potes en haut du Club : anneau à la couleur de leur palier, liseré animé s'ils ont un gros tirage récent. */
-function renderStories(added) {
-  const fresh = new Set((S.feed || []).filter((f) => f.kind === 'DROP' && now() - Date.parse(f.at) < 864e5).map((f) => f.player.userId));
-  $('#stories').innerHTML = `<button class="story add" type="button" id="story-add"><span class="sring"><b>+</b></span><span>Ajouter</span></button>`
-    + added.map((p) => `<button class="story${fresh.has(p.userId) ? ' fresh' : ''}" type="button" data-profile="${p.userId}">
-      <span class="sring" style="--tc:${p.frame ? TIER[p.frame].color : 'var(--line-2)'}">${avatarInner(p)}</span><span>${esc(p.displayName)}</span></button>`).join('');
-  $('#story-add').onclick = () => { const q = $('#friend-query'); q.focus(); q.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
 }
 
 const feedAgo = (iso) => ago(iso);
@@ -1501,43 +1500,21 @@ function feedItemHTML(f) {
 async function loadFeed() {
   try {
     S.feed = await api('/capsules/feed');
-    $('#feed').innerHTML = S.feed.length ? S.feed.map(feedItemHTML).join('')
-      : '<p class="empty-note">Rien cette semaine. Les gros tirages et les combats de tes potes apparaîtront ici.</p>';
-    if (S.friends) renderStories(S.friends.filter((p) => p.added));
-    if (S.view === 'friends') ambientFor('friends');
-  } catch (e) { $('#feed').innerHTML = `<p class="empty-note">${esc(e.message)}</p>`; }
+    $('#home-feed-block').hidden = !S.feed.length;
+    $('#feed').innerHTML = S.feed.slice(0, 6).map(feedItemHTML).join('');
+    if (S.view === 'home') ambientFor('home');
+  } catch { $('#home-feed-block').hidden = true; }
 }
 
-/** Ta bête noire du moment (stats du profil) : la revanche à un geste. */
-async function loadRival() {
-  const el = $('#rival-card');
-  try {
-    const st = await api(`/capsules/players/${S.user.id}/stats`);
-    S.myStats = st;
-    // Seulement une défaite non vengée contre un joueur défiable maintenant (calculé par le serveur).
-    const n = st.revenge;
-    if (!n) { el.hidden = true; return; }
-    el.hidden = false;
-    el.innerHTML = `<div class="rv-top"><span class="kicker">Rivalité</span><span class="muted">dernier duel perdu</span></div>
-      <div class="rv-main"><div class="rv-txt"><b>Toi contre ${esc(n.displayName)}</b><span>${n.count} défaite${n.count > 1 ? 's' : ''} contre ${esc(n.displayName)}, à toi de répondre</span></div>
-      <b class="num rv-score">${n.count}</b></div>
-      <button class="btn primary block" type="button" data-foe="${n.userId}">${SWORD_ICON}Prendre ma revanche</button>`;
-  } catch { el.hidden = true; }
-}
-
+/** Potes : les suggestions sous la liste des duels ; les potes sans équipe complète apparaissent en bas de « Mes potes ». */
 async function loadFriends() {
   try {
-    loadFeed(); loadRival();
     const list = await api('/capsules/friends');
     S.friends = list;
-    const added = list.filter((p) => p.added);
-    renderStories(added);
     const met = list.filter((p) => !p.added);
-    $('#friends-count').textContent = added.length ? `${added.length}` : '';
-    $('#friends-list').innerHTML = added.length ? added.map(friendHTML).join('')
-      : '<p class="empty-note">Ajoute un ami avec son Riot ID ou son pseudo pour voir sa collection et son roster.</p>';
     $('#suggest-block').hidden = !met.length;
     $('#suggest-list').innerHTML = met.map(friendHTML).join('');
+    if (S.view === 'arena' && S.arena && (S.arenaTab || 'foes') === 'foes') renderFoes();
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1545,6 +1522,7 @@ async function addFriend(body) {
   try {
     const p = await api('/capsules/friends', { method: 'POST', body });
     toast(`${p.displayName} ajouté à tes amis`);
+    await loadArena({ quiet: true });
     await loadFriends();
     return p;
   } catch (e) { toast(e.message, true); return null; }
@@ -1650,6 +1628,7 @@ async function showProfile(userId) {
         <button class="btn primary block" type="button" data-pf-coll>${me ? 'Ma collection' : 'Voir sa collection'}</button>
         ${me ? '' : `<button class="btn ghost block" type="button" data-pf-fight>Défier</button>`}
         ${me || p.added ? '' : `<button class="btn ghost block" type="button" data-pf-add>Ajouter en ami</button>`}
+        ${!me && p.added ? `<button class="btn ghost block" type="button" data-unfriend="${userId}">Retirer de mes potes</button>` : ''}
       </div>
     </div>`);
     $('[data-pf-coll]').onclick = () => { closeSheet(); if (me) setView('collection'); else openPlayer(userId); };
@@ -1750,9 +1729,9 @@ async function loadArena({ quiet = false } = {}) {
     S.arena = await api('/capsules/arena', { retry: true });
     renderArenaBadge();
     renderMe();
+    if (S.view === 'home') renderHome();
     if (S.view !== 'arena') return;
     renderArenaHead();
-    renderArenaTeam();
     renderArenaBody();
     ambientFor('arena'); animateIn($('#view-arena'));
   } catch (e) { if (!quiet) toast(e.message, true); }
@@ -1765,60 +1744,31 @@ function renderArenaBadge() {
 
 function renderArenaHead() {
   const a = S.arena;
-  $('#arena-rating').textContent = a.rating;
-  $('#arena-record').textContent = a.wins + a.losses ? `${a.wins} V · ${a.losses} D` : 'Aucun combat pour l\'instant';
-  $('#arena-rank').textContent = a.rank ? `#${a.rank}` : '—';
   const s = a.season;
   const span = s.nextTierAt ? s.nextTierAt - s.tierFloor : 1;
   const pct = s.nextTierAt ? Math.min(100, Math.max(0, ((a.rating - s.tierFloor) / span) * 100)) : 100;
   const next = Object.keys(TIER)[Object.keys(TIER).indexOf(s.tier) + 1];
-  const extras = $('#arena-extras');
-  if (extras) extras.innerHTML = rookieBanner(a) + eventBanner(a.event) + passHTML(a.pass) + shortcutsHTML();
   const tc = TIER[s.tier].color, nc = next ? TIER[next].color : tc;
   $('#arena-hero').style.setProperty('--tc', tc);
-  $('#arena-season').innerHTML = `<div class="tier-head" style="--tc:${tc};--nc:${nc}">
-      <svg class="tier-emblem" viewBox="0 0 64 64" aria-hidden="true"><use href="#emblem"/></svg>
-      <div class="tier-main"><div class="tier-line"><b class="tier-name">${TIER[s.tier].label}</b><span><b class="num">${fmtInt(a.rating)}</b>${a.rank ? ` <span class="muted">#${a.rank}</span>` : ''}</span></div>
-        <div class="tier-bar"><i style="width:${pct}%"></i></div>
-        <div class="tier-sub"><span>${s.nextTierAt ? `${s.nextTierAt - a.rating} pts avant <b style="color:${nc}">${TIER[next].label}</b>` : 'Palier maximal atteint'}</span><span class="muted">${a.wins} V – ${a.losses} D · saison ${s.number}, ${daysLeft(s.endsAt)}</span></div></div>
-    </div>`;
-  if (a.lastSeason && !S.seasonShown) { S.seasonShown = true; showSeasonEnd(a.lastSeason); }
-  else if (a.lastBoss && !S.bossShown && $('#sheet').hidden) { S.bossShown = true; showBossResult(a.lastBoss); }
-  // Essence du jour : une case par victoire payée, remplie quand elle est gagnée ; 2 cases = 1 relique.
+  $('#arena-tier').innerHTML = tierBadge(s.tier);
+  $('#arena-rating').textContent = fmtInt(a.rating);
+  $('#arena-rank').textContent = a.rank ? `#${a.rank}` : '';
   const left = a.rewardedPerDay - a.rewardedToday;
   const reset = Date.parse(a.resetAt) - now();
-  $('#reward-day').innerHTML = `<div class="rw-head"><span class="kicker">Essence du jour</span>
-      <span class="rw-count"><b class="num">${a.rewardedToday}</b> / ${a.rewardedPerDay} victoires payées</span></div>
-    <div class="rw-slots">${Array.from({ length: a.rewardedPerDay }, (_, i) => `<span class="rw-slot${i < a.rewardedToday ? ' on' : ''}${i % 2 ? ' pair' : ''}">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#crystal"/></svg><b class="num">+${a.winEssence}</b></span>`).join('')}</div>
-    <p class="rw-note">${left > 0
-      ? `Victoire en attaque : <b>+${a.winEssence}</b> essence${a.catchUpPercent ? `, dont <b class="rw-catch">+${a.catchUpPercent} %</b> de rattrapage` : ''}. Deux victoires valent une relique.`
-      : `Essence du jour empochée. La cote compte toujours, nouvelles cases ${reset > 0 ? fmtWait(reset) : 'à minuit'}.`}</p>`;
+  $('#arena-season').innerHTML = `<div class="ds-line"><span><b>Saison ${s.number}</b> <span class="muted">· fin dans ${daysLeft(s.endsAt)}</span></span>
+      <span class="muted">${s.nextTierAt ? `${s.nextTierAt - a.rating} pts avant <b style="color:${nc}">${TIER[next].label}</b>` : 'Palier maximal'}</span></div>
+    <div class="ds-bar" style="--tc:${tc};--nc:${nc}"><i style="width:${pct}%"></i></div>
+    <div class="ds-line small"><span>${left > 0 ? `Victoires payées <b>${a.rewardedToday} / ${a.rewardedPerDay}</b> · +${a.winEssence} essence chacune`
+      : `Essence du jour empochée · retour ${reset > 0 ? fmtWait(reset) : 'à minuit'}`}</span>
+      ${a.rookie ? '<em class="tg new" title="Hors amis, tes adversaires ont une collection proche de la tienne">Recrues</em>' : ''}
+      ${a.event?.active ? `<button type="button" class="tg ev" data-event>${esc(a.event.title)}</button>` : ''}</div>`;
+  if (a.lastSeason && !S.seasonShown) { S.seasonShown = true; showSeasonEnd(a.lastSeason); }
+  else if (a.lastBoss && !S.bossShown && $('#sheet').hidden) { S.bossShown = true; showBossResult(a.lastBoss); }
 }
 
 const fmtInt = (n) => Number(n || 0).toLocaleString('fr-FR');
 const rewardText = (r) => [r.essence && `${r.essence} essence`, r.standard && `${r.standard} relique${r.standard > 1 ? 's' : ''}`,
   r.premium && `${r.premium} prestige`, r.legend && 'cadre Légende'].filter(Boolean).join(' + ');
-
-// ---------- Arène des recrues ----------
-/** Bandeau des recrues : adversaires à collection proche, fin à la date ou au nombre d'attaques. */
-function rookieBanner(a) {
-  const r = a.rookie;
-  if (!r) return '';
-  const day = new Date(r.endsAt).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
-  return `<div class="rookie-banner"><span class="kicker">Arène des recrues</span>
-    <b>Tu affrontes des joueurs à ta mesure</b>
-    <span>Hors amis, tes adversaires ont une collection proche de la tienne, et les joueurs confirmés ne peuvent pas te défier.
-    Fin ${day} ou dans ${r.battlesLeft} attaque${r.battlesLeft > 1 ? 's' : ''}, au premier des deux.</span></div>`;
-}
-
-// ---------- Événements du week-end ----------
-function eventBanner(e) {
-  if (!e) return '';
-  return `<button type="button" class="event-banner k-${e.kind}${e.active ? ' on' : ''}" data-event>
-    <span class="kicker">${e.active ? 'Événement en cours' : 'Ce week-end'}</span><b>${esc(e.title)}</b>
-    <span class="event-when">${e.active ? `fin dans ${daysLeft(e.endsAt)}` : `dans ${daysLeft(e.startsAt)}`}</span></button>`;
-}
 
 const EVENT_MARK = { DOUBLE_ESSENCE: '×2', DOUBLE_XP: 'XP ×2', CHAOS_META: '?!' };
 
@@ -1868,15 +1818,6 @@ function passHTML(p) {
     <span class="pt-nodes">${nodes.map((r) => `<span class="pt-node${r.level <= p.level ? ' done' : ''}${r.level === p.level + 1 ? ' next' : ''}">
       <span class="pt-ico">${rewardIcon(r)}</span><em>${r.level}</em></span>`).join('')}</span>
     <span class="pass-bar"><i style="width:${Math.min(100, (into / p.xpPerLevel) * 100)}%"></i></span></button>`;
-}
-
-/** Raccourcis : boss de la semaine et patch de la semaine. */
-function shortcutsHTML() {
-  const m = S.meta;
-  return `<div class="shortcuts">
-    <button type="button" class="sc" data-arena-go="boss"><svg viewBox="0 0 24 24"><path d="M4 18h16M4 16 3 7l5 4 4-6 4 6 5-4-1 9z"/></svg><span><b>Boss</b><em>de la semaine</em></span></button>
-    ${m?.changes.length ? `<button type="button" class="sc" data-meta-open><svg viewBox="0 0 24 24"><path d="M5 8h13l-4-4M19 16H6l4 4"/></svg><span><b>Patch ${m.number}</b><em>${m.changes.length} changements</em></span></button>` : ''}
-  </div>`;
 }
 
 function showPass() {
@@ -1941,11 +1882,12 @@ const bossShell = (s) => ({ id: s.runId, attacker: s.me, defender: s.boss, a: s.
   boss: true, essence: 0, passXp: 0, minutes: 0 });
 
 async function attackBoss() {
-  const btn = $('#boss-go'); btn.disabled = true; btn.textContent = 'Combat en cours…';
+  const btn = $('#boss-go'); if (btn) { btn.disabled = true; btn.textContent = 'Combat en cours…'; }
   try {
     const step = await api('/capsules/boss/attack', { method: 'POST' });
+    S.bossAt = 0;
     await playBattle(bossShell(step), { live: { step } });
-  } catch (e) { toast(e.message, true); renderBoss(); }
+  } catch (e) { toast(e.message, true); if (S.arenaTab === 'boss') renderBoss(); }
 }
 
 const STAGE_KICKER = { PLAN: 'Avant les lanes', OBJECTIVES: 'Avant les dragons', FIGHT: 'Avant le combat' };
@@ -1996,24 +1938,9 @@ function unitCell(u) {
   </div>`;
 }
 
-function renderArenaTeam() {
-  const a = S.arena;
-  const el = $('#arena-team');
-  if (!a.rosterReady) {
-    el.innerHTML = `<div class="team-empty"><b>Ton roster n'est pas complet</b><span>Remplis les 5 postes pour entrer dans l'arène.</span>
-      <button class="btn primary small" data-goto="collection">Compléter mon roster</button></div>`;
-    return;
-  }
-  const its = rosterItems(fullSlots(S.roster));
-  const team = S.teams?.[S.activeTeam];
-  el.innerHTML = teamBannerHTML(its, {
-    kicker: `Mon équipe${team?.name ? ` · ${esc(team.name)}` : ''}`, name: S.user?.displayName || 'Moi', power: a.team.power, side: 'me', editable: true,
-    foot: `<div class="tb-foot"><div class="tb-notes">${notesHTML(teamNotes(its).slice(0, 2))}</div>
-      <button class="btn primary small" type="button" data-compose="0">Composer</button></div>` });
-}
-
 function renderArenaBody() {
   const tab = S.arenaTab || 'foes';
+  $('#duels-friends').hidden = tab !== 'foes';
   $$('[data-arena]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.arena === tab)));
   if (tab === 'foes') renderFoes();
   else if (tab === 'ladder') renderLadder();
@@ -2035,24 +1962,47 @@ function duelStatus(o, name) {
   return { key: 'free', chip: 'Défiable', cta: 'Défier', go: true, long: '' };
 }
 
-function foeHTML(o) {
-  const p = o.player;
-  const st = duelStatus(o, p.displayName);
-  // Puissance de son roster estimée côté client (rareté, poste, méta), comparée à la tienne : un repère, pas une prédiction.
-  const theirs = S.cat ? teamPower(rosterItems(fullSlots(p.roster))) : 0, mine = S.arena?.team?.power || 0;
-  const gap = mine && theirs ? theirs - mine : 0;
-  return `<button class="foe st-${st.key}" data-foe="${p.userId}" type="button" aria-label="${esc(p.displayName)} : ${st.chip}, ${st.cta}">
-    <span class="fring" style="--tc:${p.frame ? TIER[p.frame].color : TIER[tierOf(o.rating)].color}">${avatarInner(p)}</span>
-    <span class="who"><b>${esc(p.displayName)}${o.rookie ? ' <em class="tg new">Recrue</em>' : ''}${o.friend ? '' : ' <em class="tg eq">Suggéré</em>'}</b>
-      <span class="foe-meta"><em class="dstat ${st.key}">${st.chip}</em>${theirs ? `<span>équipe <b class="num">${theirs}</b>${gap ? ` <i class="${gap > 0 ? 'm' : 'p'}">${signed(gap)}</i>` : ''}</span>` : ''}</span></span>
-    <span class="foe-cta ${st.go ? 'go' : 'wait'}">${st.go ? SWORD_ICON : ''}${st.cta}</span>
-  </button>`;
+/** Puissance estimée de l'équipe d'un adversaire (rareté, poste, méta), comme pour la tienne. */
+const foePower = (o) => (S.cat && o.player.roster ? teamPower(rosterItems(fullSlots(o.player.roster))) : 0);
+/** Verdict lisible à partir de l'écart de puissance : un repère, pas une prédiction. */
+function foeVerdict(o) {
+  const gap = foePower(o) - (S.arena?.team?.power || 0);
+  return gap <= -25 ? ['Facile', 'easy'] : gap >= 25 ? ['Dur', 'hard'] : ['Serré', 'even'];
+}
+const fightLabel = (st) => (st.key === 'free' ? 'Défier' : st.cta);
+
+/** Adversaire conseillé : une revanche d'abord, puis un pote au niveau le plus proche, puis les suggestions. */
+function pickFoe(exclude = null, { revenge = true } = {}) {
+  const mine = S.arena?.team?.power || 0;
+  const list = (S.arena?.opponents || []).filter((o) => o.player.userId !== exclude && duelStatus(o, o.player.displayName).go && (revenge || !o.revenge));
+  const score = (o) => (o.revenge ? 0 : o.friend ? 1 : 2) * 1e4 + Math.abs(foePower(o) - mine);
+  return list.sort((x, y) => score(x) - score(y))[0] || null;
+}
+
+function duelRowHTML(r, pos) {
+  if (r.me) return `<div class="drow me"><span class="pos">${pos}</span><span class="drow-main">${avatarHTML(S.user)}
+    <span class="who"><b>Toi</b><span>${fmtInt(r.rating)} · équipe ${fmtInt(r.power)}</span></span></span></div>`;
+  if (r.idle) return `<div class="drow idle"><span class="pos"></span><button class="drow-main" type="button" data-profile="${r.p.userId}">${avatarHTML(r.p)}
+    <span class="who"><b>${esc(r.p.displayName)}</b><span>équipe pas encore prête</span></span></button></div>`;
+  const o = r.o, p = o.player, st = duelStatus(o, p.displayName);
+  const [vl, vc] = foeVerdict(o);
+  const tag = st.key === 'rev' ? '<em class="tg loss">t’a battu</em>' : st.key === 'riposte' ? '<em class="tg">t’a attaqué</em>'
+    : o.rookie ? '<em class="tg new">Recrue</em>' : o.friend ? '' : '<em class="tg eq">Suggéré</em>';
+  return `<div class="drow${st.key === 'rev' ? ' hot' : ''}"><span class="pos">${pos}</span>
+    <button class="drow-main" type="button" data-foe="${p.userId}">${avatarHTML(p)}
+      <span class="who"><b>${esc(p.displayName)} ${tag}</b><span>${fmtInt(o.rating)} · équipe ${fmtInt(r.power)} · <i class="v ${vc}">${vl}</i></span></span></button>
+    ${st.go ? `<button class="btn primary small" type="button" data-fight="${p.userId}">${fightLabel(st)}</button>` : `<span class="dwait" title="${esc(st.long)}">${st.cta}</span>`}</div>`;
 }
 
 function renderFoes() {
-  const list = S.arena.opponents;
-  $('#arena-body').innerHTML = list.length ? `<div class="foes">${list.map(foeHTML).join('')}</div>`
-    : '<p class="empty-note">Personne à défier pour l\'instant. Ajoute des amis : dès que leur roster est complet, ils apparaissent ici.</p>';
+  const a = S.arena;
+  const opps = a.opponents.map((o) => ({ o, rating: o.rating, power: foePower(o) }));
+  const ids = new Set(a.opponents.map((o) => o.player.userId));
+  const idle = (S.friends || []).filter((p) => p.added && !ids.has(p.userId)).map((p) => ({ idle: true, p }));
+  const rows = [...opps, { me: true, rating: a.rating, power: a.team?.power || 0 }].sort((x, y) => y.rating - x.rating);
+  $('#arena-body').innerHTML = `<div class="drows">${rows.map((r, i) => duelRowHTML(r, i + 1)).join('')}${idle.map((r) => duelRowHTML(r)).join('')}</div>
+    ${opps.length ? '' : '<p class="empty-note">Personne à défier pour l\'instant. Ajoute des potes : dès que leur équipe est complète, ils apparaissent ici.</p>'}`;
+  if (!S.friends) loadFriends();
 }
 
 function ladderRow(e) {
@@ -2071,6 +2021,13 @@ function ladderTags(e) {
 
 function ladderRowHTML(e) {
   const mine = e.userId === S.user?.id;
+  const o = !mine && S.arena?.opponents.find((x) => x.player.userId === e.userId);
+  const st = o && duelStatus(o, e.displayName);
+  const row = ladderRowInner(e, mine);
+  return st?.go ? `<div class="lwrap">${row}<button class="btn primary small" type="button" data-fight="${e.userId}">${fightLabel(st)}</button></div>` : row;
+}
+
+function ladderRowInner(e, mine) {
   return `<button type="button" class="lrow${mine ? ' me' : ''}${e.rank <= 3 ? ` podium p${e.rank}` : ''}" data-profile="${e.userId}">
     <span class="rank">${e.rank}</span><span class="fring" style="--tc:${TIER[tierOf(e.rating)].color}">${avatarInner(e)}</span>
     <span class="who"><b>${esc(e.displayName)}${mine ? ' (toi)' : ''}</b><span>${e.wins} V · ${e.losses} D</span>
@@ -2089,7 +2046,7 @@ async function renderLadder() {
     const meIn = l.me && l.top.some((e) => e.userId === l.me.userId);
     S.ladderLast = l.top.length >= 4 && l.top.length < 100 ? Math.max(...l.top.map((e) => e.rank)) : null;
     const pod = l.top.slice(0, 3);
-    const podium = pod.length >= 3 ? `<div class="podium">${[pod[1], pod[0], pod[2]].map((e) => `<button type="button" class="pd p${e.rank}" data-profile="${e.userId}">
+    const podium = pod.length >= 3 && l.top.length >= 6 ? `<div class="podium">${[pod[1], pod[0], pod[2]].map((e) => `<button type="button" class="pd p${e.rank}" data-profile="${e.userId}">
         ${e.rank === 1 ? '<svg class="crown" viewBox="0 0 24 24"><path d="M4 18h16M4 16 3 7l5 4 4-6 4 6 5-4-1 9z"/></svg>' : ''}
         <span class="pd-av" style="--tc:${TIER[tierOf(e.rating)].color}">${avatarInner(e)}</span><b>${esc(e.displayName)}</b><span class="pd-pts">${fmtInt(e.rating)}</span><i>${e.rank}</i></button>`).join('')}</div>` : '';
     const rest = podium ? l.top.slice(3) : l.top;
@@ -2201,19 +2158,8 @@ async function openFoe(id) {
       <button class="btn primary big block" id="attack-go" ${st.go ? '' : 'disabled'}>${st.go ? `${SWORD_ICON}${st.key === 'free' ? `Défier ${esc(name)}` : st.cta}` : `Attends sa riposte · ${st.cta}`}</button>
       <button class="btn ghost block" data-goto="collection">Ajuster mon équipe</button>
     </div>`);
-    $('#attack-go').onclick = () => attack(id);
+    $('#attack-go').onclick = () => fight(id);
   } catch (e) { toast(e.message, true); }
-}
-
-async function attack(id) {
-  const btn = $('#attack-go');
-  btn.disabled = true; btn.textContent = 'Combat en cours…';
-  try {
-    const b = await api('/capsules/battles', { method: 'POST', body: { opponentId: id } });
-    closeSheet();
-    if (b.essence && S.wallet) { S.wallet.essence += b.essence; renderWallet(); saveSnapshot(); }
-    await playBattle(b);
-  } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Lancer le combat'; }
 }
 
 async function openBattle(id) {
@@ -2706,7 +2652,7 @@ function closeBattle() {
   replay.battle = null; replay.skip = true; replay.wake(); replay.spectator = false;
   if (new URLSearchParams(location.search).has('replay')) history.replaceState(null, '', location.pathname);
   if (wasSpectator && !S.token) { showAuth(); return; }
-  if (S.view === 'arena') loadArena();
+  loadArena({ quiet: true });
 }
 
 /** Lien public du combat : partage natif, sinon copie dans le presse-papiers. */
@@ -2923,17 +2869,291 @@ function bindArena() {
   $('#b-replay').onclick = () => replay.battle && playBattle(replay.battle);
   $('#b-close').onclick = closeBattle;
   $('#b-share').onclick = shareBattle;
-  $('#arena-team').addEventListener('click', (e) => { const u = e.target.closest('[data-unit]'); if (u) showUnitTalent(+u.dataset.unit); });
-  $('#view-arena').addEventListener('click', (e) => {
-    const go = e.target.closest('[data-arena-go]');
-    if (go) { S.arenaTab = go.dataset.arenaGo; renderArenaBody(); $('.arena-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (e.target.closest('[data-meta-open]')) showMeta();
-  });
+  $('#duel').addEventListener('click', onDuelClick);
+}
+
+// ---------- Accueil : la relique, puis ce qu'il y a à faire maintenant ----------
+/** Carte relique de l'accueil : stock, garantie ou minuteur, et un bouton qui ouvre directement. */
+function renderHomeRelic() {
+  const w = S.wallet; if (!w || !$('#home-relic-card')) return;
+  const n = w.available, p = w.premiumAvailable, has = n + p > 0;
+  $('#home-relic-card').classList.toggle('empty', !has);
+  $('#home-relic-n').textContent = n ? `${n} relique${n > 1 ? 's' : ''}` : p ? `${p} prestige` : 'Prochaine relique';
+  const left = w.nextAtMs ? Math.max(0, w.nextAtMs - now()) : 0;
+  const timer = left ? `dans ${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}` : '';
+  $('#home-relic-sub').textContent = has
+    ? [n && p ? `+ ${p} prestige` : '', w.pityIn <= 1 ? 'Épique garanti à la prochaine' : `Épique garanti dans ${w.pityIn}`].filter(Boolean).join(' · ')
+    : timer || 'Stock plein';
+  const go = $('#home-relic-go');
+  go.textContent = has ? 'Ouvrir' : 'Forger';
+  go.disabled = has && (S.busy || !S.online);
+}
+
+/** Meilleur changement à un poste : le gain réel de puissance pour l'équipe (sans doublon de champion). */
+function slotUpgrade(i, cur = rosterItems(fullSlots(S.roster))) {
+  const base = teamPower(cur);
+  const used = new Set(cur.map((it) => it?.key).filter(Boolean));
+  const loans = [...rotationIds()].filter((id) => !S.owned.has(`CHAMPION:${id}`)).map(loanItem);
+  let best = null;
+  for (const it of [...S.owned.keys()].map(fromKey).concat(loans)) {
+    if (!it?.champ || used.has(it.key) || cur.some((x, j) => j !== i && x?.champ.id === it.champ.id)) continue;
+    const next = cur.slice(); next[i] = it;
+    const gain = teamPower(next) - base;
+    if (!best || gain > best.gain) best = { slot: i, it, gain, from: cur[i] };
+  }
+  return best;
+}
+
+const slotOfKey = (key) => (([kind, id]) => (kind === 'LOAN' ? { kind: 'CHAMPION', itemId: +id, loan: true } : { kind, itemId: +id }))(key.split(':'));
+
+/** Remplit les postes vides avec le meilleur choix de la collection, en un geste. */
+async function fillTeam() {
+  const cur = rosterItems(fullSlots(S.roster));
+  for (let i = 0; i < 5; i++) if (!cur[i]) { const b = slotUpgrade(i, cur); if (b) cur[i] = b.it; }
+  if (!cur.some(Boolean)) { toast('Ouvre des reliques pour remplir ton équipe.', true); return; }
+  await saveRoster(cur.map((it) => (it ? slotOfKey(it.key) : null)));
+  toast(cur.every(Boolean) ? 'Équipe complète : direction les duels.' : 'Équipe remplie avec ce que tu as.');
+}
+
+const TODO_ICON = {
+  team: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="5" height="12" rx="1.5"/><rect x="9.5" y="4" width="5" height="16" rx="1.5"/><rect x="16" y="6" width="5" height="12" rx="1.5"/></svg>',
+  sword: '<svg viewBox="0 0 24 24"><use href="#ico-arena"/></svg>',
+  crown: '<svg viewBox="0 0 24 24"><path d="M4 18h16M4 16 3 7l5 4 4-6 4 6 5-4-1 9z"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>',
+  done: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>',
+};
+
+function todoHTML({ pic, title, sub, btn, attr = '', hot = false }) {
+  return `<div class="todo${hot ? ' hot' : ''}"><span class="td-pic">${pic}</span>
+    <span class="td-txt"><b>${title}</b><span>${sub}</span></span>
+    ${btn ? `<button class="btn ${hot ? 'primary ' : ''}small" type="button" ${attr}>${btn}</button>` : ''}</div>`;
+}
+const todoArt = (it) => `<span class="td-art r-${it.rarity}"><img loading="lazy" src="${esc(it.art)}" ${it.fb ? `data-fb="${esc(it.fb)}"` : ''} alt=""></span>`;
+
+/** Boss de la semaine pour la liste : rechargé au plus une fois par minute. */
+async function refreshBoss() {
+  if (S.bossAt && now() - S.bossAt < 60000) return;
+  S.bossAt = now();
+  try { S.boss = await api('/capsules/boss'); if (S.view === 'home') renderHome(); } catch { /* la ligne boss attendra */ }
+}
+
+/**
+ * Liste « À faire » : revanches, équipe à compléter ou à améliorer, boss, victoires payées du jour, événement.
+ * Une ligne = une action en un geste ; vide = journée bouclée.
+ */
+function renderHome() {
+  renderHomeRelic();
+  const el = $('#todo'); if (!el) return;
+  const a = S.arena;
+  if (!a || !S.cat) { el.innerHTML = '<p class="empty-note">Chargement…</p>'; return; }
+  refreshBoss();
+  const rows = [];
+  const filled = fullSlots(S.roster).filter(Boolean).length;
+  if (filled < 5) {
+    rows.push(todoHTML({ pic: TODO_ICON.team, title: 'Ton équipe n’est pas complète', hot: true,
+      sub: `${5 - filled} poste${filled < 4 ? 's' : ''} vide${filled < 4 ? 's' : ''} : on prend le meilleur de ta collection`, btn: 'Remplir', attr: 'data-fill-team' }));
+  }
+  for (const o of a.opponents.filter((x) => x.revenge && duelStatus(x, x.player.displayName).go).slice(0, 3)) {
+    const name = esc(o.player.displayName), [vl] = foeVerdict(o);
+    rows.push(todoHTML({ pic: avatarHTML(o.player), hot: true, title: o.lastWon === false ? `${name} t’a battu` : `${name} t’a attaqué`,
+      sub: `Duel ${vl.toLowerCase()} · équipe ${fmtInt(foePower(o))}`, btn: o.lastWon === false ? 'Revanche' : 'Riposter', attr: `data-fight="${o.player.userId}"` }));
+  }
+  if (filled === 5) {
+    const ups = [0, 1, 2, 3, 4].map((i) => slotUpgrade(i)).filter((u) => u && u.gain >= 3).sort((x, y) => y.gain - x.gain).slice(0, 2);
+    for (const u of ups) {
+      rows.push(todoHTML({ pic: todoArt(u.it), title: `${ROLES[u.slot]} : +${u.gain} puissance`,
+        sub: `${esc(u.it.name)}${u.from ? ` au lieu de ${esc(u.from.name)}` : ''}`, btn: 'Équiper', attr: `data-equip-sheet="${u.slot}" data-key="${u.it.key}"` }));
+    }
+  }
+  const b = S.boss;
+  if (b?.mine && (b.openRun || b.attemptsLeft > 0)) {
+    rows.push(todoHTML({ pic: TODO_ICON.crown, title: b.openRun ? 'Partie contre le boss en cours' : `Boss : ${esc(b.name)}`,
+      sub: b.openRun ? 'Reprends où tu en étais' : `${b.attemptsLeft} essai${b.attemptsLeft > 1 ? 's' : ''} aujourd'hui · ton record ${b.myBest != null ? fmtInt(b.myBest) : '—'}`,
+      btn: b.openRun ? 'Reprendre' : 'Attaquer', attr: 'data-boss-go' }));
+  }
+  const left = a.rewardedPerDay - a.rewardedToday;
+  const f = filled === 5 && pickFoe(null, { revenge: false });
+  if (left > 0 && f) {
+    const [vl] = foeVerdict(f);
+    rows.push(todoHTML({ pic: TODO_ICON.sword, title: `${left} victoire${left > 1 ? 's' : ''} payée${left > 1 ? 's' : ''} à prendre`,
+      sub: `+${a.winEssence} essence chacune · ${esc(f.player.displayName)}, duel ${vl.toLowerCase()}`, btn: 'Combattre', attr: `data-fight="${f.player.userId}"` }));
+  }
+  if (a.event?.active) {
+    rows.push(todoHTML({ pic: TODO_ICON.star, title: esc(a.event.title), sub: `Événement · fin dans ${daysLeft(a.event.endsAt)}`, btn: 'Voir', attr: 'data-event' }));
+  }
+  $('#todo-count').textContent = rows.length || '';
+  el.innerHTML = rows.length ? rows.join('')
+    : `<div class="todo-done">${TODO_ICON.done}<b>Tout est fait</b><span>Équipe au max, essence du jour empochée${b?.mine ? ', boss tapé' : ''}. Reviens pour ta prochaine relique.</span></div>`;
+}
+
+// ---------- Duel express : trois temps forts, puis le résultat et le duel suivant ----------
+const DZ = { b: null, i: -1, timer: 0, phases: [], busy: false, arena: null };
+
+/** Lance un duel contre ce joueur, sans aperçu. */
+async function fight(id) {
+  if (DZ.busy) return;
+  DZ.busy = true;
+  closeSheet();
+  const el = $('#duel');
+  const o = S.arena?.opponents.find((x) => x.player.userId === id);
+  el.hidden = false; el.className = 'duel';
+  el.innerHTML = `<div class="dz-load">${o ? avatarHTML(o.player) : ''}<span class="kicker">Combat en cours</span><h2>Toi contre ${esc(o?.player.displayName || 'ton adversaire')}</h2></div>`;
+  try {
+    const b = await api('/capsules/battles', { method: 'POST', body: { opponentId: id } });
+    if (b.essence && S.wallet) { S.wallet.essence += b.essence; renderWallet(); saveSnapshot(); }
+    DZ.arena = loadArena({ quiet: true });
+    showDuel(b);
+  } catch (e) { el.hidden = true; toast(e.message, true); }
+  finally { DZ.busy = false; }
+}
+
+/** Les trois temps forts vus de ton côté, lus dans les événements du combat (même partie que le replay sur la carte). */
+function duelPhases(b) {
+  const mineA = b.attacker.userId === S.user?.id;
+  const me = mineA ? 'A' : 'B', them = mineA ? 'B' : 'A';
+  const units = { [me]: (mineA ? b.a : b.b).units, [them]: (mineA ? b.b : b.a).units };
+  const foe = esc((mineA ? b.defender : b.attacker).displayName);
+  const ev = b.events;
+  const cmp = (m, t) => (m > t ? 'me' : t > m ? 'them' : 'eq');
+  const kills = (e, side) => (e ? (side === 'A' ? e.killsA : e.killsB) : 0);
+  const art = (side, role) => { const it = units[side]?.[role] && unitItem(units[side][role]); return it ? { src: it.splash, fb: it.art } : null; };
+  const champ = (side, role) => esc(units[side]?.[role]?.champion || '');
+
+  // 1. Lanes : premières tours tombées, sinon kills avant le premier dragon.
+  const cutAt = ev.findIndex((e) => e.kind === 'OBJECTIVE' || e.kind === 'FIGHT');
+  const laneEv = ev.slice(0, cutAt < 0 ? ev.length : cutAt), lastLane = laneEv[laneEv.length - 1];
+  const towers = ev.filter((e) => e.kind === 'TOWER' && /première tour/.test(e.text));
+  const lm = towers.filter((e) => e.side === me).length, lt = towers.filter((e) => e.side === them).length;
+  const lv = lm !== lt ? cmp(lm, lt) : cmp(kills(lastLane, me), kills(lastLane, them));
+  const ls = lv === 'them' ? them : me;
+  const lt0 = towers.find((e) => e.side === ls);
+  const killer = laneEv.filter((e) => (e.kind === 'KILL' || e.kind === 'FIRST_BLOOD') && e.side === ls && e.actor != null)
+    .reduce((acc, e) => { acc[e.actor] = (acc[e.actor] || 0) + 1; return acc; }, {});
+  const laneStar = lt0?.actor ?? (+Object.entries(killer).sort((x, y) => y[1] - x[1])[0]?.[0] || 0);
+  const lanes = { label: 'Lanes', v: lv, art: art(ls, laneStar),
+    title: lv === 'me' ? (lm ? `${lm} lane${lm > 1 ? 's' : ''} sur 3 pour toi` : 'Tu gagnes les lanes') : lv === 'them' ? (lt ? `${foe} gagne ${lt} lane${lt > 1 ? 's' : ''} sur 3` : `${foe} gagne les lanes`) : 'Lanes à égalité',
+    sub: lv === 'eq' ? 'Personne ne lâche rien' : esc(lt0?.text || `${champ(ls, laneStar)} fait la différence`),
+    short: lv === 'eq' ? 'égalité' : lm + lt ? `${lm} – ${lt}` : `${champ(ls, laneStar)} en forme` };
+
+  // 2. Objectifs : les dragons avant les teamfights.
+  const drakes = ev.filter((e) => e.kind === 'OBJECTIVE' && e.place === 'dragon');
+  const om = drakes.filter((e) => e.side === me).length, ot = drakes.filter((e) => e.side === them).length;
+  const ov = cmp(om, ot), os = ov === 'them' ? them : me;
+  const objectives = { label: 'Objectifs', v: ov, art: art(os, 1),
+    title: ov === 'me' ? 'Tu prends les dragons' : ov === 'them' ? `${foe} prend les dragons` : om ? 'Un dragon chacun' : 'Dragons contestés',
+    sub: ov === 'eq' ? (om ? 'Personne ne prend l’avantage' : 'Personne ne les sécurise') : esc(drakes.filter((e) => e.side === os).pop()?.text || ''),
+    short: `${om} – ${ot}` };
+
+  // 3. Teamfights : au meilleur des trois, le vainqueur de la partie.
+  const fights = ev.filter((e) => e.kind === 'FIGHT');
+  const fm = fights.filter((e) => e.side === me).length, ft = fights.filter((e) => e.side === them).length;
+  const won = mineA === b.attackerWon, ws = won ? me : them;
+  const mvp = [...units[ws]].sort((x, y) => (y.kills * 2 - y.deaths) - (x.kills * 2 - x.deaths))[0];
+  const ace = ev.some((e) => e.kind === 'ACE' && e.side === ws);
+  const teamfights = { label: 'Teamfights', v: won ? 'me' : 'them', art: art(ws, mvp?.role ?? 2),
+    title: won ? `Teamfights gagnés ${fm} – ${ft}` : `Teamfights perdus ${fm} – ${ft}`,
+    sub: mvp ? `${esc(mvp.champion)} ${mvp.kills} / ${mvp.deaths}${won ? ' porte l’équipe' : ' fait le ménage'}${ace ? ' · ACE' : ''}` : '',
+    short: `${fm} – ${ft}` };
+  return { list: [lanes, objectives, teamfights], foe, mineA, won, mvp };
+}
+
+function showDuel(b) {
+  DZ.b = b; DZ.phases = duelPhases(b);
+  duelStep(0);
+}
+
+function duelHead(i) {
+  const b = DZ.b, them = DZ.phases.mineA ? b.defender : b.attacker;
+  const done = DZ.phases.list.slice(0, i + 1);
+  const sm = done.filter((p) => p.v === 'me').length, st = done.filter((p) => p.v === 'them').length;
+  return `<div class="dz-head">${avatarHTML(S.user)}<b>Toi</b><b class="num dz-score">${sm} – ${st}</b><b>${DZ.phases.foe}</b>${avatarHTML(them)}</div>`;
+}
+
+function duelStep(i) {
+  clearTimeout(DZ.timer);
+  if (i >= 3) { duelResult(); return; }
+  DZ.i = i;
+  const ph = DZ.phases.list[i], foe = DZ.phases.foe;
+  const who = (p) => (p.v === 'me' ? 'Toi' : p.v === 'them' ? foe : 'Égal');
+  $('#duel').innerHTML = `<div class="dz-bars">${[0, 1, 2].map((k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join('')}</div>
+    ${duelHead(i)}
+    <button class="dz-card ${ph.v}" type="button" data-dz-next aria-label="Temps fort suivant">
+      ${ph.art ? `<img src="${esc(ph.art.src)}" data-fb="${esc(ph.art.fb)}" alt="">` : ''}
+      <span class="dz-cap"><span class="kicker">Temps ${i + 1} · ${ph.label}</span><h2>${ph.title}</h2><span>${ph.sub}</span></span>
+    </button>
+    <ol class="dz-phases">${DZ.phases.list.map((p, k) => `<li class="${k > i ? 'next' : p.v}"><span class="d">${k + 1}</span>
+      <span class="l"><b>${p.label}</b>${k <= i ? ` <span class="muted">· ${p.short}</span>` : ''}</span><b class="w">${k <= i ? who(p) : '…'}</b></li>`).join('')}</ol>
+    <div class="dz-actions"><button class="btn ghost" type="button" data-dz-skip>Tout voir</button><button class="btn ghost" type="button" data-dz-map>Replay sur la carte</button></div>`;
+  if (ph.v === 'me') { audio.chime(2); buzz(25); } else if (ph.v === 'them') { audio.tone(170, 0.25, 'sawtooth', 0.05); buzz(50); }
+  DZ.timer = setTimeout(() => duelStep(i + 1), 2800);
+}
+
+/** Carte du duel suivant : son équipe en portraits, son verdict. */
+function nextFoeHTML(o) {
+  const p = o.player, its = rosterItems(fullSlots(p.roster)), lead = its[teamLead(its)];
+  const [vl, vc] = foeVerdict(o), st = duelStatus(o, p.displayName);
+  return `<div class="dz-next">${lead ? `<img class="dz-next-art" src="${esc(lead.splash)}" data-fb="${esc(lead.art)}" alt="">` : ''}
+    <div class="dz-next-top">${avatarHTML(p)}<span class="who"><span class="kicker">Duel suivant${st.key === 'rev' ? ' · revanche' : ''}</span><b>${esc(p.displayName)}</b>
+      <span class="muted">${fmtInt(o.rating)} · équipe ${fmtInt(foePower(o))}</span></span><i class="v ${vc}">${vl}</i></div>
+    <div class="trow">${its.map((it, i) => `<div class="tport${it ? ` r-${it.rarity}` : ''}">${it ? `<img loading="lazy" src="${esc(it.art)}" ${it.fb ? `data-fb="${esc(it.fb)}"` : ''} alt="">` : ''}${roleIcon(i)}</div>`).join('')}</div></div>`;
+}
+
+async function duelResult() {
+  clearTimeout(DZ.timer);
+  DZ.i = 3;
+  const b = DZ.b, { mineA, won, foe } = DZ.phases;
+  const [pMe, pThem] = mineA ? [b.attacker, b.defender] : [b.defender, b.attacker];
+  const delta = pMe.ratingAfter - pMe.ratingBefore;
+  const mine = (mineA ? b.a : b.b).units;
+  const star = [...mine].sort((x, y) => (y.kills * 2 - y.deaths) - (x.kills * 2 - x.deaths))[0];
+  const phasesWon = DZ.phases.list.filter((p) => p.v === 'me').length;
+  const line = won ? `Gagnée grâce à ${esc(star.champion)}, ${star.kills} / ${star.deaths}`
+    : `${phasesWon ? `${phasesWon} temps fort${phasesWon > 1 ? 's' : ''} sur 3 pour toi, ` : ''}${foe} gagne le dernier teamfight`;
+  const el = $('#duel');
+  el.className = `duel result ${won ? 'won' : 'lost'}`;
+  el.innerHTML = `<div class="dz-result"><span class="kicker">Contre ${foe}</span><div class="dz-big">${won ? 'Victoire' : 'Défaite'}</div><p>${line}</p>
+    <div class="dz-stats"><div class="${delta >= 0 ? 'up' : 'down'}"><b class="num">${signed(delta)}</b><span>cote · ${fmtInt(pMe.ratingAfter)}</span></div>
+      ${b.essence ? `<div class="ess"><b class="num">+${b.essence}</b><span>essence</span></div>` : ''}
+      <div class="paid"><b class="num">…</b><span>payées</span></div></div>
+    ${(b.passRewards || []).map((r) => `<div class="dz-pass">${rewardIcon(r)}<span><b>Pass · niveau ${r.level}</b> ${rewardText(r)}</span></div>`).join('')}</div>
+    ${(() => { const it = unitItem(star); return it ? `<div class="dz-card mvp"><img src="${esc(it.splash)}" data-fb="${esc(it.art)}" alt="">
+      <span class="dz-cap"><span class="kicker">${won ? 'Joueur du match' : 'Ton meilleur'}</span><h2>${esc(star.champion)}</h2><span>${star.kills} kill${star.kills > 1 ? 's' : ''} · ${star.deaths} mort${star.deaths > 1 ? 's' : ''}</span></span></div>` : ''; })()}
+    <div class="dz-follow"><p class="empty-note">Recherche du prochain duel…</p></div>`;
+  if (won) { audio.chime(5); buzz([60, 40, 120]); } else { audio.tone(150, 0.6, 'sawtooth', 0.08); buzz(90); }
+  if (b.passRewards?.length) api('/capsules/state').then((w) => { setWallet(w); saveSnapshot(); }).catch(() => {});
+  await DZ.arena;
+  if (DZ.b !== b) return;
+  const a = S.arena;
+  const paid = el.querySelector('.paid');
+  if (a) paid.querySelector('b').textContent = `${a.rewardedToday}/${a.rewardedPerDay}`; else paid.remove();
+  const nf = pickFoe(pThem.userId);
+  el.querySelector('.dz-follow').innerHTML = `${nf ? nextFoeHTML(nf) : '<p class="empty-note">Plus personne à défier pour l’instant.</p>'}
+    <div class="dz-actions col">${nf ? `<button class="btn primary big block" type="button" data-dz-fight="${nf.player.userId}">${SWORD_ICON}Suivant · ${esc(nf.player.displayName)}</button>` : ''}
+      <div class="dz-row"><button class="btn ghost" type="button" data-dz-map>Revoir sur la carte</button><button class="btn ${nf ? 'ghost' : 'primary'}" type="button" data-dz-close>${nf ? 'Fermer' : 'Terminer'}</button></div></div>`;
+}
+
+function closeDuel() {
+  clearTimeout(DZ.timer);
+  $('#duel').hidden = true; $('#duel').innerHTML = '';
+  DZ.b = null; DZ.i = -1;
+  if (S.view === 'home') renderHome();
+  else if (S.view === 'arena' && S.arena) { renderArenaHead(); renderArenaBody(); }
+}
+
+function onDuelClick(e) {
+  if (e.target.closest('[data-dz-next]')) { duelStep(DZ.i + 1); return; }
+  if (e.target.closest('[data-dz-skip]')) { duelResult(); return; }
+  const next = e.target.closest('[data-dz-fight]');
+  if (next) { clearTimeout(DZ.timer); fight(next.dataset.dzFight); return; }
+  if (e.target.closest('[data-dz-map]')) { const b = DZ.b; closeDuel(); if (b) playBattle(b); return; }
+  if (e.target.closest('[data-dz-close]')) closeDuel();
 }
 
 // ---------- Navigation ----------
 // ---------- Mise en scène commune : titre, fond teinté par l'art, entrée animée ----------
-const VIEW_TITLE = { open: 'Reliques', collection: 'Collection', arena: 'Arène', friends: 'Club', profile: 'Profil' };
+const VIEW_TITLE = { home: 'Accueil', open: 'Reliques', collection: 'Collection', arena: 'Duels', profile: 'Profil' };
+/** Onglet allumé pour chaque vue : les reliques et le profil sont rangés sous l'accueil. */
+const VIEW_TAB = { open: 'home', home: 'home', collection: 'collection', arena: 'arena', profile: 'profile' };
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Fond d'ambiance : l'illustration mise en avant, très floue, en haut de l'écran (ou une couleur). */
@@ -2948,7 +3168,7 @@ function ambientFor(v) {
   if (v === 'open') { const d = S.recent?.[0]; const it = d && item(d.kind, d.itemId); return setAmbient(it?.splash); }
   if (v === 'collection') return setAmbient(best()?.splash);
   if (v === 'arena') return setAmbient(null, S.arena ? TIER[S.arena.season.tier].color : '#c8a96a');
-  if (v === 'friends') { const f = (S.feed || []).find((x) => x.kind === 'DROP'); const it = f && item(f.itemKind, f.itemId); return setAmbient(it?.splash || best()?.splash); }
+  if (v === 'home') { const f = (S.feed || []).find((x) => x.kind === 'DROP'); const it = f && item(f.itemKind, f.itemId); return setAmbient(it?.splash || best()?.splash); }
   if (v === 'profile') { const sig = S.myStats?.signature && item(S.myStats.signature.kind, S.myStats.signature.itemId); return setAmbient(sig?.splash || best()?.splash); }
 }
 
@@ -2980,16 +3200,14 @@ function enterView(v) {
 }
 
 function setView(v, { friend = false } = {}) {
+  if (v === 'friends') v = 'arena';
+  if (!VIEW_TAB[v]) v = 'home';
   // Quitter la collection d'un ami : retour à la sienne.
   if (!friend) S.friend = null;
   S.view = v;
-  $('#view-open').hidden = v !== 'open';
-  $('#view-collection').hidden = v !== 'collection';
-  $('#view-friends').hidden = v !== 'friends';
-  $('#view-arena').hidden = v !== 'arena';
-  $('#view-profile').hidden = v !== 'profile';
+  for (const k of Object.keys(VIEW_TAB)) $(`#view-${k}`).hidden = v !== k;
   if (v === 'profile') { renderMe(); if (S.user) api(`/capsules/players/${S.user.id}/stats`).then((st) => { S.myStats = st; renderMe(); }).catch(() => {}); }
-  const tab = friend ? 'friends' : v;
+  const tab = friend ? 'arena' : VIEW_TAB[v];
   $$('[data-view]').forEach((b) => (b.dataset.view === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   if (v === 'collection') {
     $('#owner-bar').hidden = !S.friend;
@@ -2997,9 +3215,10 @@ function setView(v, { friend = false } = {}) {
     renderRoster();
     renderCollection();
   }
-  if (v === 'friends') loadFriends();
+  if (v === 'home') { renderHome(); loadFeed(); }
   if (v === 'arena') {
-    if (S.arena) { renderArenaHead(); renderArenaTeam(); renderArenaBody(); }
+    loadFriends();
+    if (S.arena) { renderArenaHead(); renderArenaBody(); }
     // Tuto à la première visite, une fois le roster connu (ses cartes illustrent la première story).
     loadArena().then(() => { if (!store.get(TUTO_KEY) && S.view === 'arena' && $('#tuto').hidden) showTuto(); });
   }
@@ -3055,7 +3274,7 @@ async function maybeShowNews() {
     </div>`;
   document.body.appendChild(el);
   audio.chime(5); buzz([40, 30, 80]);
-  await new Promise((resolve) => { $('#news-go').onclick = () => { el.classList.add('out'); setTimeout(() => { el.remove(); resolve(); }, 300); setView('open'); }; });
+  await new Promise((resolve) => { $('#news-go').onclick = () => { el.classList.add('out'); setTimeout(() => { el.remove(); resolve(); }, 300); setView('home'); }; });
 }
 
 // ---------- Geste d'excuse après la panne : 5 reliques prestige et un champion Exalté au choix parmi 5 ----------
@@ -3505,6 +3724,14 @@ function bind() {
   $('#auth-forgot').onclick = () => setAuthMode('forgot');
   $$('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#capsule').onclick = () => openCapsules(1);
+  $('#home-relic').onclick = () => setView('open');
+  $('#home-relic-go').onclick = () => {
+    const w = S.wallet;
+    if (!w || (!w.available && !w.premiumAvailable)) { setView('open'); return; }
+    setType(w.available ? 'STANDARD' : 'PREMIUM');
+    openCapsules(1);
+  };
+  $('#meta-menu').onclick = () => { if (S.meta) showMeta(); else toast('Pas de patch cette semaine.'); };
   $('#open-one').onclick = () => openCapsules(1);
   $('#open-all').onclick = () => openCapsules(Math.min(stockOf(), 10));
   const buy = async (type) => {
@@ -3550,10 +3777,14 @@ function bind() {
     if (slot) { showSlotPicker(+slot.dataset.slot); return; }
     if (e.target.closest('#coach-meta')) { showMeta(); return; }
     if (e.target.closest('#coach-guide')) { showGuide(); return; }
+    const fightBtn = e.target.closest('[data-fight]');
+    if (fightBtn) { fight(fightBtn.dataset.fight); return; }
+    if (e.target.closest('[data-fill-team]')) { fillTeam(); return; }
+    if (e.target.closest('[data-boss-go]')) { attackBoss(); return; }
     const foe = e.target.closest('[data-foe]');
     if (foe) { openFoe(foe.dataset.foe); return; }
-    const fight = e.target.closest('[data-battle]');
-    if (fight) { openBattle(fight.dataset.battle); return; }
+    const replayBtn = e.target.closest('[data-battle]');
+    if (replayBtn) { openBattle(replayBtn.dataset.battle); return; }
     const go = e.target.closest('[data-goto]');
     if (go) { closeSheet(); setView(go.dataset.goto); return; }
     const prof = e.target.closest('[data-profile]');
@@ -3561,7 +3792,7 @@ function bind() {
     const player = e.target.closest('[data-player]');
     if (player) { openPlayer(player.dataset.player); return; }
     const unfriend = e.target.closest('[data-unfriend]');
-    if (unfriend) { api(`/capsules/friends/${unfriend.dataset.unfriend}`, { method: 'DELETE' }).then(loadFriends).catch((err) => toast(err.message, true)); return; }
+    if (unfriend) { closeSheet(); api(`/capsules/friends/${unfriend.dataset.unfriend}`, { method: 'DELETE' }).then(() => { loadFriends(); loadArena({ quiet: true }); }).catch((err) => toast(err.message, true)); return; }
     const befriend = e.target.closest('[data-befriend]');
     if (befriend) { addFriend({ userId: befriend.dataset.befriend }); return; }
     const eqs = e.target.closest('[data-equip-sheet]');
@@ -3584,7 +3815,7 @@ function bind() {
     const input = $('#friend-query');
     if (await addFriend({ query: input.value })) input.value = '';
   });
-  $('#owner-back').onclick = () => setView('friends');
+  $('#owner-back').onclick = () => setView('arena');
   bindArena();
   $('#owner-follow').onclick = async () => {
     const p = await addFriend({ userId: S.friend.userId });
@@ -3739,7 +3970,7 @@ function themeOfSrc(src) {
 const themeOfItem = (it) => THEMES[it?.champ?.alias] || null;
 const isAhriItem = (it) => themeOfItem(it)?.key === 'ahri';
 const ROUND = '.avatar, .sring, .fc-av, .vf-av, .pd-av, .token, .kf-face-wrap';
-const CARDS = '.card, .tport, .tb-p, .pk-art, .cp-main, .cp-side, .unit-art, .pg-mvp, .me-sig, .pf-champ, .mx-pic';
+const CARDS = '.card, .tport, .tb-p, .pk-art, .cp-main, .cp-side, .unit-art, .pg-mvp, .me-sig, .pf-champ, .mx-pic, .td-art, .dz-card';
 const ALL_THEMES = Object.values(THEMES);
 
 function themify(root = document) {
@@ -3814,7 +4045,7 @@ setInterval(tick, 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
 const params = new URLSearchParams(location.search);
 const startView = params.get('view');
-if (['collection', 'arena', 'friends', 'profile'].includes(startView)) S.view = startView;
+if (['home', 'open', 'collection', 'arena', 'friends', 'profile'].includes(startView)) S.view = startView === 'friends' ? 'arena' : startView;
 if (['foes', 'ladder', 'boss'].includes(params.get('tab'))) S.arenaTab = params.get('tab');
 // Lien « mot de passe oublié » reçu par email : prioritaire, même si une session est déjà ouverte sur cet appareil.
 if (params.get('reset')) { resetToken = params.get('reset'); authMode = 'reset'; showAuth(); }

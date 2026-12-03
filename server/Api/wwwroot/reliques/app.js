@@ -3241,7 +3241,7 @@ function setupInstall() {
   $('#install-menu').onclick = () => showInstall();
 }
 
-const NEWS_KEY = 'capsules.news.v4-redesign';
+const NEWS_KEY = 'capsules.news.v6-allegee';
 
 /**
  * Note de patch de la refonte : écran plein, une seule fois. Le cristal tombe et éclate, puis le titre
@@ -3252,14 +3252,13 @@ async function maybeShowNews() {
   // Nouveau joueur : rien à « mettre à jour », la note de patch ne le concerne pas.
   if (!(S.wallet?.totalOpened > 0)) { store.set(NEWS_KEY, '1'); return; }
   store.set(NEWS_KEY, '1');
-  const MAP_IMG = 'https://ddragon.leagueoflegends.com/cdn/16.22.1/img/map/map11.png';
   const splashes = ['Ahri_1', 'Jinx_1', 'Leona_1', 'Yasuo_1', 'Kaisa_1', 'Lux_1'].map((a) => `${DD}/splash/${a}.jpg`);
   const feats = [
-    ['Ouvrir devient un rituel', 'Le cristal monte de rareté sous une colonne de lumière, éclate, et la carte se révèle en silhouette. Puis on te dit si le skin renforce ton équipe.', '<svg viewBox="0 0 100 100" class="nf-crys"><use href="#crystal"/></svg>'],
-    ['Tes matchs sur la vraie carte', 'Dragon, Nashor, tours, sorts des champions : chaque combat se rejoue sur la Faille.', `<img src="${MAP_IMG}" alt="">`],
-    ['Le Club', 'Les gros tirages et les combats de tes potes, ta bête noire et la revanche en un geste.', '<svg viewBox="0 0 24 24" class="nf-ico"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.7 0 4.5 1.8 4.5 5.4"/></svg>'],
-    ['Ta collection en étagères', 'Une étagère par gamme, les manquants en ombre, et la puissance réelle de chaque skin dans ta fiche.', '<svg viewBox="0 0 24 24" class="nf-ico"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/></svg>'],
-    ['Et Ahri, plus kawaii que jamais', 'Partout où elle apparaît, la reine a ses oreilles, son sticker et ses cœurs.', `<span class="nf-fox">${FOX_SVG}</span>`],
+    ['Un accueil qui te dit quoi faire', 'Ta relique en haut, puis une liste : revanches, poste à améliorer, boss, victoires à prendre. Un geste par ligne.', '<svg viewBox="0 0 24 24" class="nf-ico"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>'],
+    ['Duels : potes et classement réunis', 'Tes potes classés avec toi, un repère Facile, Serré ou Dur, et le bouton Défier sur chaque ligne.', '<svg viewBox="0 0 24 24" class="nf-ico"><use href="#ico-arena"/></svg>'],
+    ['Le combat en trois temps forts', 'Lanes, objectifs, teamfights en quelques secondes, puis le résultat et le duel suivant déjà prêt. Le replay sur la carte reste là.', '<svg viewBox="0 0 100 100" class="nf-crys"><use href="#crystal"/></svg>'],
+    ['Trois onglets, c’est tout', 'Accueil, Collection, Duels. Ton profil, le pass et le patch sont sur ton avatar en haut.', '<svg viewBox="0 0 24 24" class="nf-ico"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/></svg>'],
+    ['Et Ahri, toujours aussi kawaii', 'La reine garde ses oreilles, son sticker et ses cœurs, jusque dans les duels.', `<span class="nf-fox">${FOX_SVG}</span>`],
   ];
   const el = document.createElement('div');
   el.className = 'news2'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Nouveautés');
@@ -3268,9 +3267,9 @@ async function maybeShowNews() {
     <svg class="nf-drop" viewBox="0 0 100 100" aria-hidden="true"><use href="#crystal"/></svg><div class="nf-flash"></div>
     <div class="nf-body">
       <span class="kicker">Note de patch</span>
-      <h2>Reliques fait peau neuve</h2>
+      <h2>Reliques, en plus simple</h2>
       <div class="nf-list">${feats.map(([t, d, v], i) => `<div class="nf-item" style="animation-delay:${1.6 + i * 0.35}s"><span class="nf-vis">${v}</span><div><b>${t}</b><span>${d}</span></div></div>`).join('')}</div>
-      <button class="btn primary big block" type="button" id="news-go" style="animation-delay:${1.6 + feats.length * 0.35}s">C'est parti</button>
+      <button class="btn primary big block" type="button" id="news-go" style="animation-delay:${1.6 + feats.length * 0.35}s">Voir l'accueil</button>
     </div>`;
   document.body.appendChild(el);
   audio.chime(5); buzz([40, 30, 80]);
